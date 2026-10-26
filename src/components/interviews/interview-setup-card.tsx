@@ -8,6 +8,7 @@ import {
   InterviewType,
   InterviewDifficulty,
   InterviewPlan,
+  InterviewerPersona,
 } from "@/types/interview";
 import { buildInterviewPlan } from "@/lib/interview-engine";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
@@ -25,6 +26,9 @@ import {
   Users,
   CheckCircle2,
   Loader2,
+  Briefcase,
+  HeartHandshake,
+  ShieldAlert,
 } from "lucide-react";
 
 interface InterviewSetupCardProps {
@@ -41,6 +45,7 @@ export function InterviewSetupCard({
   isStarting,
 }: InterviewSetupCardProps) {
   const [interviewType, setInterviewType] = React.useState<InterviewType>("mixed");
+  const [persona, setPersona] = React.useState<InterviewerPersona>("realistic_sde");
   const [durationMins, setDurationMins] = React.useState<number>(25);
   const [difficulty, setDifficulty] = React.useState<InterviewDifficulty>("medium");
   const [selectedResumeAnalysisId, setSelectedResumeAnalysisId] = React.useState<string>(
@@ -55,8 +60,9 @@ export function InterviewSetupCard({
       target_duration_mins: durationMins,
       difficulty,
       resume_analysis_id: selectedResumeAnalysisId || undefined,
+      interviewer_persona: persona,
     });
-  }, [activeJob, interviewType, durationMins, difficulty, selectedResumeAnalysisId]);
+  }, [activeJob, interviewType, persona, durationMins, difficulty, selectedResumeAnalysisId]);
 
   const handleStart = async () => {
     await onStartSession({
@@ -65,6 +71,7 @@ export function InterviewSetupCard({
       target_duration_mins: durationMins,
       difficulty,
       resume_analysis_id: selectedResumeAnalysisId || undefined,
+      interviewer_persona: persona,
     });
   };
 
@@ -92,6 +99,52 @@ export function InterviewSetupCard({
       label: "Resume & Project Deep Dive",
       desc: "Probing specific claims, architectural ownership, and technical leadership",
       icon: <Users className="h-4 w-4 text-emerald-400" />,
+    },
+  ];
+
+  const personasList: Array<{
+    id: InterviewerPersona;
+    title: string;
+    tag: string;
+    tagColor: string;
+    tagline: string;
+    description: string;
+    hints: string;
+    rigor: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: "realistic_sde",
+      title: "Realistic SDE",
+      tag: "Balanced",
+      tagColor: "bg-indigo-500/10 text-indigo-400 border-indigo-500/20",
+      tagline: "Professional, neutral & trade-off focused",
+      description: "Probes asymptotic bounds, design trade-offs, and edge cases. No empty praise.",
+      hints: "Low",
+      rigor: "Balanced",
+      icon: <Briefcase className="h-4 w-4 text-indigo-400" />,
+    },
+    {
+      id: "friendly_mentor",
+      title: "Friendly Mentor",
+      tag: "Supportive",
+      tagColor: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+      tagline: "Encouraging, educational & hint-oriented",
+      description: "Validates sound intuition, clarifies misconceptions, and provides progressive hints when stuck.",
+      hints: "High",
+      rigor: "Supportive",
+      icon: <HeartHandshake className="h-4 w-4 text-emerald-400" />,
+    },
+    {
+      id: "strict_senior",
+      title: "Strict Senior",
+      tag: "Bar Raiser",
+      tagColor: "bg-amber-500/10 text-amber-400 border-amber-500/20",
+      tagline: "Direct, skeptical & production-hardened",
+      description: "Challenges unproven assumptions, demands counterexamples, and scrutinizes failure invariants.",
+      hints: "None",
+      rigor: "Strict",
+      icon: <ShieldAlert className="h-4 w-4 text-amber-400" />,
     },
   ];
 
@@ -155,74 +208,130 @@ export function InterviewSetupCard({
           </div>
         </div>
 
-        {/* Row 2: Duration, Difficulty & Resume Grounding */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
-          {/* Duration */}
-          <div className="space-y-2">
+        {/* Row 2: Interviewer Persona Picker */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
             <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 text-indigo-400" />
-              Duration ({previewPlan.total_turns} Turns)
+              <BotMessageSquare className="h-3.5 w-3.5 text-indigo-400" />
+              2. Select Interviewer Persona & Tone
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {[15, 25, 45].map((d) => (
-                <button
-                  type="button"
-                  key={d}
-                  onClick={() => setDurationMins(d)}
-                  className={`py-2 text-xs rounded-xl border font-medium transition-all ${
-                    durationMins === d
-                      ? "border-indigo-500 bg-indigo-950/40 text-white font-bold"
+            <span className="text-[11px] text-slate-400">
+              Configures speech demeanor, questioning style, hints & follow-up depth
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {personasList.map((p) => {
+              const isSelected = persona === p.id;
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => setPersona(p.id)}
+                  className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
+                    isSelected
+                      ? "border-indigo-500 bg-indigo-950/40 text-white shadow-md shadow-indigo-500/10 ring-1 ring-indigo-500/50"
                       : "border-slate-800 bg-slate-950/40 text-slate-400 hover:border-slate-700 hover:text-slate-200"
                   }`}
                 >
-                  {d}m
-                </button>
-              ))}
-            </div>
+                  <div>
+                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                      <span className="text-xs font-semibold text-white flex items-center gap-1.5">
+                        {p.icon}
+                        {p.title}
+                      </span>
+                      <span className={`text-[9px] px-1.5 py-0.5 rounded font-medium border ${p.tagColor}`}>
+                        {p.tag}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-relaxed font-medium">
+                      {p.tagline}
+                    </p>
+                    <p className="text-[10px] text-slate-400 mt-1 leading-snug">
+                      {p.description}
+                    </p>
+                  </div>
+                  <div className="mt-3 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+                    <span>Hints: <strong className="text-slate-200">{p.hints}</strong></span>
+                    <span>Rigor: <strong className="text-slate-200">{p.rigor}</strong></span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
+        </div>
 
-          {/* Difficulty */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Seniority Calibration
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(["easy", "medium", "hard"] as InterviewDifficulty[]).map((d) => (
-                <button
-                  type="button"
-                  key={d}
-                  onClick={() => setDifficulty(d)}
-                  className={`py-2 text-xs rounded-xl border capitalize font-medium transition-all ${
-                    difficulty === d
-                      ? "border-indigo-500 bg-indigo-950/40 text-white font-bold"
-                      : "border-slate-800 bg-slate-950/40 text-slate-400 hover:border-slate-700 hover:text-slate-200"
-                  }`}
-                >
-                  {d}
-                </button>
-              ))}
+        {/* Row 3: Duration, Difficulty & Resume Grounding */}
+        <div className="space-y-2.5">
+          <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            3. Duration, Seniority & Grounded Context
+          </label>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+            {/* Duration */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-indigo-400" />
+                Duration ({previewPlan.total_turns} Turns)
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[15, 25, 45].map((d) => (
+                  <button
+                    type="button"
+                    key={d}
+                    onClick={() => setDurationMins(d)}
+                    className={`py-2 text-xs rounded-xl border font-medium transition-all ${
+                      durationMins === d
+                        ? "border-indigo-500 bg-indigo-950/40 text-white font-bold"
+                        : "border-slate-800 bg-slate-950/40 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                    }`}
+                  >
+                    {d}m
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
 
-          {/* Resume Grounding */}
-          <div className="space-y-2">
-            <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-              <FileText className="h-3.5 w-3.5 text-indigo-400" />
-              Grounded Resume Analysis
-            </label>
-            <select
-              aria-label="Select Resume Analysis for Grounding"
-              value={selectedResumeAnalysisId}
-              onChange={(e) => setSelectedResumeAnalysisId(e.target.value)}
-              className="w-full rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none cursor-pointer"
-            >
-              <option value="">None (Standard Role Profile)</option>
-              {resumeAnalyses.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.resume_file_name || "Resume Analysis"} ({a.match_score}% match)
-                </option>
-              ))}
-            </select>
+            {/* Difficulty */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Seniority Calibration
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(["easy", "medium", "hard"] as InterviewDifficulty[]).map((d) => (
+                  <button
+                    type="button"
+                    key={d}
+                    onClick={() => setDifficulty(d)}
+                    className={`py-2 text-xs rounded-xl border capitalize font-medium transition-all ${
+                      difficulty === d
+                        ? "border-indigo-500 bg-indigo-950/40 text-white font-bold"
+                        : "border-slate-800 bg-slate-950/40 text-slate-400 hover:border-slate-700 hover:text-slate-200"
+                    }`}
+                  >
+                    {d}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Resume Grounding */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                <FileText className="h-3.5 w-3.5 text-indigo-400" />
+                Grounded Resume Analysis
+              </label>
+              <select
+                aria-label="Select Resume Analysis for Grounding"
+                value={selectedResumeAnalysisId}
+                onChange={(e) => setSelectedResumeAnalysisId(e.target.value)}
+                className="w-full rounded-xl border border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none cursor-pointer"
+              >
+                <option value="">None (Standard Role Profile)</option>
+                {resumeAnalyses.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.resume_file_name || "Resume Analysis"} ({a.match_score}% match)
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         </div>
 

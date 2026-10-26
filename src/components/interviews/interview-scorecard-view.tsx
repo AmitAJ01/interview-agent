@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { InterviewSessionRecord } from "@/types/interview";
+import { getPersonaDefinition } from "@/lib/interviews/persona-config";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,9 @@ export function InterviewScorecardView({
 }: InterviewScorecardViewProps) {
   const [showFullTranscript, setShowFullTranscript] = React.useState(false);
   const report = session.report;
+
+  const personaKey = session.interviewer_persona || session.interview_plan?.interviewer_persona || "realistic_sde";
+  const personaDef = getPersonaDefinition(personaKey);
 
   if (!report) {
     return (
@@ -118,9 +122,15 @@ export function InterviewScorecardView({
                 <span className="text-slate-400 font-normal">at {session.job_company}</span>
               </CardTitle>
 
-              <p className="text-xs text-slate-300">
-                Interviewer Persona: <strong className="text-white">{session.interview_plan.persona}</strong> &bull; {session.turns?.length || 0} transcript turns evaluated
-              </p>
+              <div className="flex items-center gap-2 flex-wrap text-xs text-slate-300">
+                <span>Interviewer Persona:</span>
+                <strong className="text-white">{session.interview_plan.persona}</strong>
+                <Badge className={`text-[10px] ${personaDef.badgeColor}`}>
+                  {personaDef.shortTitle}
+                </Badge>
+                <span className="text-slate-600">&bull;</span>
+                <span>{session.turns?.length || 0} transcript turns evaluated</span>
+              </div>
             </div>
 
             {/* Overall Score Circle */}
@@ -312,17 +322,29 @@ export function InterviewScorecardView({
                           : "bg-indigo-950/20 border border-indigo-500/20 text-white"
                       }`}
                     >
-                      <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
-                        {isAgent ? (
-                          <BotMessageSquare className="h-3 w-3 text-indigo-400" />
-                        ) : (
-                          <User className="h-3 w-3 text-emerald-400" />
+                      <div className="flex items-center justify-between gap-1.5 text-[10px] text-slate-500">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {isAgent ? (
+                            <BotMessageSquare className="h-3 w-3 text-indigo-400" />
+                          ) : (
+                            <User className="h-3 w-3 text-emerald-400" />
+                          )}
+                          <span className="font-semibold uppercase tracking-wider">
+                            {isAgent ? session.interview_plan.persona : "Candidate"}
+                          </span>
+                          <span>&bull;</span>
+                          <span>Turn {t.turn_number}</span>
+                          {isAgent && t.turn_evaluation?.action_selected && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                              {t.turn_evaluation.action_selected.replace("_", " ")}
+                            </span>
+                          )}
+                        </div>
+                        {isAgent && t.turn_evaluation?.score !== undefined && (
+                          <span className="text-indigo-400 font-mono font-semibold">
+                            Turn Score: {t.turn_evaluation.score}/100
+                          </span>
                         )}
-                        <span className="font-semibold uppercase tracking-wider">
-                          {isAgent ? session.interview_plan.persona : "Candidate"}
-                        </span>
-                        <span>&bull;</span>
-                        <span>Turn {t.turn_number}</span>
                       </div>
                       <p className="whitespace-pre-wrap leading-relaxed">{t.content}</p>
                     </div>

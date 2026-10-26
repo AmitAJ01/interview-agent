@@ -310,6 +310,7 @@ export interface Database {
           job_id: string;
           stage: "planned" | "in_progress" | "completed" | "cancelled";
           interview_type: "behavioral" | "technical" | "system_design" | "mixed";
+          interviewer_persona: "realistic_sde" | "friendly_mentor" | "strict_senior" | null;
           target_duration_mins: number;
           actual_duration_secs: number;
           interview_plan: Json | null;
@@ -322,6 +323,7 @@ export interface Database {
           job_id: string;
           stage?: "planned" | "in_progress" | "completed" | "cancelled";
           interview_type?: "behavioral" | "technical" | "system_design" | "mixed";
+          interviewer_persona?: "realistic_sde" | "friendly_mentor" | "strict_senior" | null;
           target_duration_mins?: number;
           actual_duration_secs?: number;
           interview_plan?: Json | null;
@@ -334,6 +336,7 @@ export interface Database {
           job_id?: string;
           stage?: "planned" | "in_progress" | "completed" | "cancelled";
           interview_type?: "behavioral" | "technical" | "system_design" | "mixed";
+          interviewer_persona?: "realistic_sde" | "friendly_mentor" | "strict_senior" | null;
           target_duration_mins?: number;
           actual_duration_secs?: number;
           interview_plan?: Json | null;

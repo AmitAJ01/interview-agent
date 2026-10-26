@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { InterviewSessionRecord, SubmitTurnInput } from "@/types/interview";
+import { getPersonaDefinition } from "@/lib/interviews/persona-config";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
@@ -21,6 +22,7 @@ import {
   RotateCcw,
   Square,
   Radio,
+  Sparkles,
 } from "lucide-react";
 
 interface InterviewActiveSessionProps {
@@ -28,6 +30,29 @@ interface InterviewActiveSessionProps {
   onSubmitTurn: (input: SubmitTurnInput) => Promise<void>;
   onAbandonSession: (sessionId: string) => Promise<void>;
   isProcessingTurn: boolean;
+}
+
+function formatAgentAction(action: string): string {
+  switch (action) {
+    case "give_hint":
+      return "💡 Mentor Hint";
+    case "ask_counterexample":
+      return "⚡ Counterexample Challenge";
+    case "request_tradeoff":
+      return "⚖️ Probing Trade-Offs";
+    case "request_complexity":
+      return "⏱️ Probing Complexity";
+    case "probe_deeper":
+      return "🔍 Deep Dive";
+    case "clarify_ambiguity":
+      return "❓ Clarification";
+    case "move_to_next_topic":
+      return "➡️ Topic Transition";
+    case "finish_interview":
+      return "🏁 Debrief Wrap-Up";
+    default:
+      return action;
+  }
 }
 
 export function InterviewActiveSession({
@@ -41,6 +66,9 @@ export function InterviewActiveSession({
   const [showAbandonModal, setShowAbandonModal] = React.useState(false);
   const [isAbandoning, setIsAbandoning] = React.useState(false);
   const transcriptEndRef = React.useRef<HTMLDivElement | null>(null);
+
+  const personaKey = session.interviewer_persona || session.interview_plan?.interviewer_persona || "realistic_sde";
+  const personaDef = getPersonaDefinition(personaKey);
 
   const {
     isRecognitionSupported,
@@ -162,13 +190,16 @@ export function InterviewActiveSession({
             <BotMessageSquare className="h-5 w-5" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="text-sm font-bold text-white">
                 {session.interview_plan.persona}
               </span>
               <Badge variant="indigo" className="text-[10px]">
                 Live Turn {currentStageIndex} of {totalTurns}
               </Badge>
+              <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold border ${personaDef.badgeColor}`}>
+                {personaDef.shortTitle}
+              </span>
             </div>
             <p className="text-[11px] text-slate-400">
               Target: <strong className="text-slate-300 font-medium">{session.job_title}</strong> at {session.job_company}
@@ -283,20 +314,61 @@ export function InterviewActiveSession({
 
               {/* Message Bubble */}
               <div
-                className={`space-y-1 p-4 rounded-2xl text-xs leading-relaxed ${
+                className={`space-y-1.5 p-4 rounded-2xl text-xs leading-relaxed ${
                   isAgent
-                    ? "bg-slate-900 border border-slate-800 text-slate-200 shadow-sm"
+                    ? `bg-slate-900 border border-slate-800 text-slate-200 shadow-sm ${personaDef.avatarBorder}`
                     : "bg-indigo-950/40 border border-indigo-500/30 text-white shadow-sm"
                 }`}
               >
-                <div className="flex items-center justify-between gap-3 text-[10px] text-slate-500 pb-1 border-b border-slate-800/60">
-                  <span className="font-semibold uppercase tracking-wider text-slate-400">
-                    {isAgent ? session.interview_plan.persona : "Candidate Response"}
-                  </span>
+                <div className="flex items-center justify-between gap-3 text-[10px] text-slate-500 pb-1.5 border-b border-slate-800/60 flex-wrap">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold uppercase tracking-wider text-slate-400">
+                      {isAgent ? session.interview_plan.persona : "Candidate Response"}
+                    </span>
+                    {isAgent && t.turn_evaluation?.action_selected && (
+                      <span className="px-2 py-0.5 rounded text-[10px] font-medium bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
+                        {formatAgentAction(t.turn_evaluation.action_selected)}
+                      </span>
+                    )}
+                  </div>
                   <span>Turn {t.turn_number}</span>
                 </div>
 
                 <div className="whitespace-pre-wrap pt-1 font-sans">{t.content}</div>
+
+                {/* Grounded RAG Citations & Tool Execution Records */}
+                {isAgent && t.turn_evaluation && (
+                  <div className="pt-2 mt-2 border-t border-slate-800/60 space-y-1.5">
+                    {t.turn_evaluation.grounded_citations && t.turn_evaluation.grounded_citations.length > 0 && (
+                      <div className="p-2 rounded-lg bg-indigo-950/30 border border-indigo-500/20 text-[11px] text-slate-300 space-y-1">
+                        <span className="text-[10px] font-semibold uppercase text-indigo-400 flex items-center gap-1">
+                          <Sparkles className="h-3 w-3" />
+                          Source-Grounded Technical Context:
+                        </span>
+                        {t.turn_evaluation.grounded_citations.map((c, i) => (
+                          <div key={i} className="text-slate-300 pl-1 border-l-2 border-indigo-500/40">
+                            <strong className="text-white">{c.source_title}:</strong> &ldquo;{c.quote_snippet}&rdquo;
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {t.turn_evaluation.tools_executed && t.turn_evaluation.tools_executed.length > 0 && (
+                      <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono flex-wrap">
+                        <span className="text-slate-400">Tools:</span>
+                        {t.turn_evaluation.tools_executed.map((te, idx) => (
+                          <span
+                            key={idx}
+                            className="px-1.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300"
+                            title={te.output_summary}
+                          >
+                            {te.tool_name} ({te.execution_time_ms}ms)
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           );

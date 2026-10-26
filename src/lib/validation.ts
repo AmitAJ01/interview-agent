@@ -87,11 +87,14 @@ export const generateQuestionSchema = z.object({
   question_type: z.enum(["coding", "conceptual", "mcq"]).optional(),
 });
 
+export const interviewerPersonas = ["realistic_sde", "friendly_mentor", "strict_senior"] as const;
+
 export const createInterviewSessionSchema = z.object({
   job_id: z.string().min(1, "Job Workspace ID is required"),
   interview_type: z.enum(["mixed", "technical", "system_design", "behavioral"]),
   target_duration_mins: z.union([z.literal(15), z.literal(25), z.literal(45)]),
   difficulty: z.enum(["easy", "medium", "hard"]),
+  interviewer_persona: z.enum(interviewerPersonas).default("realistic_sde"),
   resume_analysis_id: z.string().optional(),
 });
 

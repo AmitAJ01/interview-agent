@@ -12,13 +12,13 @@ import {
   CreateInterviewSessionInput,
   SubmitTurnInput,
   InterviewPlan,
+  InterviewerPersona,
 } from "@/types/interview";
 import {
   buildInterviewPlan,
   generateOpeningQuestion,
-  processNextTurn,
 } from "@/lib/interview-engine";
-import { retrieveRelevantPassages } from "@/lib/rag/retriever";
+import { orchestrateAgentTurn } from "@/lib/interviews/interview-agent";
 import { synthesizeFinalReport } from "@/lib/interview-evaluator";
 import { INITIAL_MOCK_JDS } from "@/lib/mock-data";
 import { createInterviewSessionSchema, submitTurnSchema } from "@/lib/validation";
@@ -83,6 +83,7 @@ export async function createInterviewSessionAction(
       job_id: targetJD.id,
       stage: "in_progress",
       interview_type: input.interview_type,
+      interviewer_persona: input.interviewer_persona || "realistic_sde",
       target_duration_mins: input.target_duration_mins,
       actual_duration_secs: 0,
       interview_plan: plan,
@@ -154,6 +155,7 @@ export async function createInterviewSessionAction(
       job_id: targetJD.id,
       stage: "in_progress",
       interview_type: input.interview_type,
+      interviewer_persona: input.interviewer_persona || "realistic_sde",
       target_duration_mins: input.target_duration_mins,
       actual_duration_secs: 0,
       interview_plan: plan as unknown as Json,
@@ -201,6 +203,7 @@ export async function createInterviewSessionAction(
     job_id: sessionRow.job_id,
     stage: sessionRow.stage,
     interview_type: sessionRow.interview_type,
+    interviewer_persona: (sessionRow.interviewer_persona as InterviewerPersona) || input.interviewer_persona || "realistic_sde",
     target_duration_mins: sessionRow.target_duration_mins,
     actual_duration_secs: sessionRow.actual_duration_secs,
     interview_plan: plan,
@@ -289,6 +292,7 @@ export async function getInterviewSessionAction(
     job_id: string;
     stage: InterviewSessionRecord["stage"];
     interview_type: InterviewSessionRecord["interview_type"];
+    interviewer_persona?: InterviewerPersona | null;
     target_duration_mins: number;
     actual_duration_secs: number;
     interview_plan: unknown;
@@ -344,6 +348,7 @@ export async function getInterviewSessionAction(
     job_id: sessionRow.job_id,
     stage: sessionRow.stage,
     interview_type: sessionRow.interview_type,
+    interviewer_persona: sessionRow.interviewer_persona || (sessionRow.interview_plan as InterviewPlan | null)?.interviewer_persona || "realistic_sde",
     target_duration_mins: sessionRow.target_duration_mins,
     actual_duration_secs: sessionRow.actual_duration_secs,
     interview_plan: sessionRow.interview_plan as unknown as InterviewPlan,
@@ -421,29 +426,14 @@ export async function submitInterviewTurnAction(
       updated_at: new Date().toISOString(),
     };
 
-    let knowledgeContext = "";
-    try {
-      const retrieval = await retrieveRelevantPassages({
-        query: input.candidate_answer.slice(0, 300),
-        top_k: 2,
-        threshold: 0.40,
-      });
-      if (retrieval.passages.length > 0) {
-        knowledgeContext = `\nAUTHORITATIVE TECHNICAL BENCHMARK (Curated Standards):\n${retrieval.passages
-          .map((p) => `- [${p.source_title}] (${p.heading_path || p.publisher}): "${p.content.slice(0, 250)}..."`)
-          .join("\n")}\nGround your technical accuracy assessment and follow-up probe in these authoritative standards.\n`;
-      }
-    } catch {
-      // Non-blocking
-    }
-
-    const agentResp = await processNextTurn(
+    const agentResp = await orchestrateAgentTurn(
       session,
       updatedTurns,
       input.candidate_answer,
       demoJD,
-      undefined,
-      knowledgeContext
+      session.interview_plan?.resume_analysis_id
+        ? "Demonstrated experience in distributed backend architectures, PostgreSQL, and high-throughput systems."
+        : undefined
     );
 
     const agentTurn: InterviewTurnRecord = {
@@ -564,6 +554,7 @@ export async function submitInterviewTurnAction(
     job_id: sessionRow.job_id,
     stage: sessionRow.stage,
     interview_type: sessionRow.interview_type,
+    interviewer_persona: (sessionRow.interviewer_persona as InterviewerPersona) || (sessionRow.interview_plan as InterviewPlan | null)?.interviewer_persona || "realistic_sde",
     target_duration_mins: sessionRow.target_duration_mins,
     actual_duration_secs: sessionRow.actual_duration_secs,
     interview_plan: sessionRow.interview_plan as unknown as InterviewPlan,
@@ -573,30 +564,13 @@ export async function submitInterviewTurnAction(
     job_company: jd?.company,
   };
 
-  let knowledgeContext = "";
-  try {
-    const retrieval = await retrieveRelevantPassages({
-      query: input.candidate_answer.slice(0, 300),
-      top_k: 2,
-      threshold: 0.40,
-    });
-    if (retrieval.passages.length > 0) {
-      knowledgeContext = `\nAUTHORITATIVE TECHNICAL BENCHMARK (Curated Standards):\n${retrieval.passages
-        .map((p) => `- [${p.source_title}] (${p.heading_path || p.publisher}): "${p.content.slice(0, 250)}..."`)
-        .join("\n")}\nGround your technical accuracy assessment and follow-up probe in these authoritative standards.\n`;
-    }
-  } catch {
-    // Non-blocking
-  }
-
-  // Generate Agent Response
-  const agentResponse = await processNextTurn(
+  // Generate Agent Response via Phase 8 Agentic Loop
+  const agentResponse = await orchestrateAgentTurn(
     currentSessionRecord,
     turnsWithCandidate,
     input.candidate_answer,
     jd,
-    undefined,
-    knowledgeContext
+    undefined
   );
 
   const agentFullContent = `${agentResponse.acknowledgment}\n\n${agentResponse.follow_up_or_next_question}`;
@@ -761,6 +735,7 @@ export async function getUserInterviewSessionsAction(
     job_id: string;
     stage: InterviewSessionRecord["stage"];
     interview_type: InterviewSessionRecord["interview_type"];
+    interviewer_persona?: InterviewerPersona | null;
     target_duration_mins: number;
     actual_duration_secs: number;
     interview_plan: unknown;
@@ -787,6 +762,7 @@ export async function getUserInterviewSessionsAction(
     job_id: s.job_id,
     stage: s.stage,
     interview_type: s.interview_type,
+    interviewer_persona: s.interviewer_persona || (s.interview_plan as InterviewPlan | null)?.interviewer_persona || "realistic_sde",
     target_duration_mins: s.target_duration_mins,
     actual_duration_secs: s.actual_duration_secs,
     interview_plan: s.interview_plan as unknown as InterviewPlan,
