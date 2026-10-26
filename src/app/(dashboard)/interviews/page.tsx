@@ -2,129 +2,312 @@
 
 import * as React from "react";
 import { useWorkspace } from "@/components/dashboard/workspace-context";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import {
+  createInterviewSessionAction,
+  getInterviewSessionAction,
+  submitInterviewTurnAction,
+  abandonInterviewSessionAction,
+  getUserInterviewSessionsAction,
+} from "@/lib/interview-actions";
+import { getResumeAnalysesAction } from "@/lib/resume-actions";
+import { StoredAnalysisItem } from "@/types/resume-analysis";
+import {
+  InterviewSessionRecord,
+  CreateInterviewSessionInput,
+  SubmitTurnInput,
+} from "@/types/interview";
+import { InterviewSetupCard } from "@/components/interviews/interview-setup-card";
+import { InterviewActiveSession } from "@/components/interviews/interview-active-session";
+import { InterviewScorecardView } from "@/components/interviews/interview-scorecard-view";
+import { InterviewSessionsList } from "@/components/interviews/interview-sessions-list";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Play } from "lucide-react";
+import { Alert } from "@/components/ui/alert";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Briefcase,
+  AlertCircle,
+  ChevronDown,
+  RotateCcw,
+} from "lucide-react";
 
 export default function InterviewsPage() {
-  const { activeJob } = useWorkspace();
+  const {
+    jobDescriptions,
+    activeJob,
+    setActiveJobId,
+    isLoading: isWorkspaceLoading,
+    setIsCreateModalOpen,
+  } = useWorkspace();
 
-  const sessions = [
-    {
-      id: "int-1",
-      title: "Senior Full-Stack Technical Round",
-      company: "Stripe",
-      score: 84,
-      duration: "24m 10s",
-      date: "Oct 24, 2026",
-      status: "completed",
-      summary: "Strong system design clarity and SQL indexing strategies; minor hesitations on distributed locking edge cases.",
-    },
-    {
-      id: "int-2",
-      title: "Behavioral & Leadership Principles",
-      company: "Datadog",
-      score: 78,
-      duration: "18m 45s",
-      date: "Oct 20, 2026",
-      status: "completed",
-      summary: "Well-structured STAR answers regarding cross-team conflicts; could emphasize quantitative business impact more.",
-    },
-  ];
+  const [activeSession, setActiveSession] = React.useState<InterviewSessionRecord | null>(null);
+  const [pastSessions, setPastSessions] = React.useState<InterviewSessionRecord[]>([]);
+  const [resumeAnalyses, setResumeAnalyses] = React.useState<StoredAnalysisItem[]>([]);
+  const [isStarting, setIsStarting] = React.useState(false);
+  const [isProcessingTurn, setIsProcessingTurn] = React.useState(false);
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [refreshCount, setRefreshCount] = React.useState(0);
 
-  return (
-    <div className="space-y-6 animate-in fade-in duration-300">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+  // Load past sessions and resume analyses
+  React.useEffect(() => {
+    if (!activeJob) return;
+    let isMounted = true;
+
+    Promise.all([
+      getUserInterviewSessionsAction(activeJob.id),
+      getResumeAnalysesAction(activeJob.id),
+    ])
+      .then(([sessionsRes, resumesRes]) => {
+        if (!isMounted) return;
+        if (sessionsRes.success && sessionsRes.data) {
+          setPastSessions(sessionsRes.data);
+        }
+        if (resumesRes.success && resumesRes.data) {
+          setResumeAnalyses(resumesRes.data);
+        }
+      })
+      .catch((err: unknown) => {
+        if (!isMounted) return;
+        console.error("Failed to load interview context:", err);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeJob, refreshCount]);
+
+  // Handler: Start a new interview session
+  const handleStartSession = async (input: CreateInterviewSessionInput) => {
+    setIsStarting(true);
+    setErrorMessage(null);
+    try {
+      const res = await createInterviewSessionAction(input);
+      if (res.success && res.data) {
+        setActiveSession(res.data);
+        setPastSessions((prev) => [res.data!, ...prev]);
+      } else {
+        setErrorMessage(res.error || "Failed to initialize interview agent.");
+      }
+    } catch (err: unknown) {
+      console.error("Error creating interview session:", err);
+      setErrorMessage("An unexpected error occurred while starting the session.");
+    } finally {
+      setIsStarting(false);
+    }
+  };
+
+  // Handler: Submit a turn answer
+  const handleSubmitTurn = async (input: SubmitTurnInput) => {
+    setIsProcessingTurn(true);
+    setErrorMessage(null);
+    try {
+      const res = await submitInterviewTurnAction(input);
+      if (res.success && res.data) {
+        setActiveSession(res.data);
+        // Update session in past list
+        setPastSessions((prev) =>
+          prev.map((s) => (s.id === res.data!.id ? res.data! : s))
+        );
+      } else {
+        setErrorMessage(res.error || "Failed to process turn evaluation.");
+      }
+    } catch (err: unknown) {
+      console.error("Error submitting interview turn:", err);
+      setErrorMessage("An unexpected error occurred while evaluating your response.");
+    } finally {
+      setIsProcessingTurn(false);
+    }
+  };
+
+  // Handler: Abandon active session early
+  const handleAbandonSession = async (sessionId: string) => {
+    try {
+      const res = await abandonInterviewSessionAction(sessionId);
+      if (res.success) {
+        setActiveSession((curr) => (curr ? { ...curr, stage: "cancelled" } : null));
+        setPastSessions((prev) =>
+          prev.map((s) => (s.id === sessionId ? { ...s, stage: "cancelled" } : s))
+        );
+      }
+    } catch (err: unknown) {
+      console.error("Error abandoning session:", err);
+    }
+  };
+
+  // Handler: Select a past session to inspect
+  const handleSelectPastSession = async (session: InterviewSessionRecord) => {
+    if (session.turns && session.turns.length > 0) {
+      setActiveSession(session);
+    } else {
+      const res = await getInterviewSessionAction(session.id);
+      if (res.success && res.data) {
+        setActiveSession(res.data);
+      }
+    }
+  };
+
+  // Workspace loading state
+  if (isWorkspaceLoading) {
+    return (
+      <div className="space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-64 w-full rounded-2xl" />
+        <Skeleton className="h-44 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  // If user has zero saved JDs
+  if (jobDescriptions.length === 0) {
+    return (
+      <div className="space-y-6 animate-in fade-in duration-300">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">
-            AI Mock Interview Agent
-          </h1>
+          <h1 className="text-2xl font-bold tracking-tight text-white">AI Mock Interview Agent</h1>
           <p className="text-xs text-slate-400">
-            Interactive multi-turn interview simulations tailored to <span className="text-indigo-400 font-semibold">{activeJob?.title || "your target role"}</span>.
+            Simulate realistic technical interview loops tailored to your target job workspaces.
           </p>
         </div>
 
-        <Button size="sm" variant="glow" className="flex items-center gap-2 self-start sm:self-auto text-xs">
-          <Play className="h-3.5 w-3.5 fill-current" />
-          <span>Start New Interview Session</span>
-        </Button>
+        <EmptyState
+          icon={<Briefcase className="h-7 w-7" />}
+          title="Create a Job Workspace First"
+          description="The AI Interview Agent tailors its persona, question difficulty, and evaluation rubrics specifically to a target role. Please save a Job Description to begin."
+          actionLabel="Create Job Workspace"
+          onAction={() => setIsCreateModalOpen(true)}
+        />
       </div>
+    );
+  }
 
-      {/* Active Session Configuration Card */}
-      <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-950/20 via-slate-900 to-slate-900/80">
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-base">Ready to Interview: {activeJob?.title || "Software Engineer"}</CardTitle>
-              <CardDescription>
-                The AI Agent will conduct a 25-minute structured interview combining technical architecture, algorithmic reasoning, and role-specific vetting.
-              </CardDescription>
-            </div>
-            <Badge variant="indigo" className="text-[10px]">
-              Ready
-            </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-              <span className="text-slate-500 block text-[10px] uppercase font-bold">Duration</span>
-              <span className="font-semibold text-white">25 Minutes</span>
-            </div>
-            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-              <span className="text-slate-500 block text-[10px] uppercase font-bold">Interviewer Persona</span>
-              <span className="font-semibold text-white">Staff Systems Architect</span>
-            </div>
-            <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-              <span className="text-slate-500 block text-[10px] uppercase font-bold">Deliverable</span>
-              <span className="font-semibold text-white">Transcript + Structured Scorecard</span>
-            </div>
-          </div>
-
-          <div className="flex justify-end pt-2">
-            <Button size="sm" variant="default" className="text-xs">
-              Begin Session Now
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Completed Interview Scorecards */}
+  // 1. Render Active Live Session Room
+  if (activeSession && activeSession.stage === "in_progress") {
+    return (
       <div className="space-y-4">
-        <h2 className="text-lg font-semibold text-white tracking-tight">
-          Completed Interview Scorecards
-        </h2>
-
-        <div className="space-y-3">
-          {sessions.map((s) => (
-            <Card key={s.id} className="p-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-white">{s.title}</h3>
-                    <Badge variant="success" className="text-[10px]">
-                      Score: {s.score}/100
-                    </Badge>
-                  </div>
-                  <p className="text-xs text-slate-400">
-                    <span className="text-slate-300 font-medium">{s.company}</span> • {s.date} • {s.duration}
-                  </p>
-                  <p className="text-xs text-slate-300 pt-1 leading-relaxed max-w-3xl">
-                    {s.summary}
-                  </p>
-                </div>
-
-                <div className="shrink-0 flex items-center gap-2">
-                  <Button size="sm" variant="outline" className="text-xs">
-                    View Scorecard Report
-                  </Button>
-                </div>
+        {errorMessage && (
+          <Alert variant="destructive">
+            <div className="flex items-center justify-between w-full">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{errorMessage}</span>
               </div>
-            </Card>
-          ))}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setErrorMessage(null)}
+                className="text-[11px] h-6 px-2 text-rose-300 hover:text-white"
+              >
+                Dismiss
+              </Button>
+            </div>
+          </Alert>
+        )}
+
+        <InterviewActiveSession
+          session={activeSession}
+          onSubmitTurn={handleSubmitTurn}
+          onAbandonSession={handleAbandonSession}
+          isProcessingTurn={isProcessingTurn}
+        />
+      </div>
+    );
+  }
+
+  // 2. Render Completed Scorecard View
+  if (activeSession && (activeSession.stage === "completed" || activeSession.stage === "cancelled")) {
+    return (
+      <div className="space-y-6">
+        <InterviewScorecardView
+          session={activeSession}
+          onResetToSetup={() => setActiveSession(null)}
+        />
+      </div>
+    );
+  }
+
+  // 3. Render Setup & History Hub
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Top Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-white flex items-center gap-2">
+            <span>AI Mock Interview Agent</span>
+            <Badge variant="indigo" className="text-[10px] hidden sm:inline-flex">
+              Phase 5 Live
+            </Badge>
+          </h1>
+          <p className="text-xs text-slate-400">
+            Interactive multi-turn simulations calibrated for your target role with evidence-backed debrief scorecards.
+          </p>
+        </div>
+
+        {/* Workspace Quick-Selector */}
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <select
+              aria-label="Select Target Job Description"
+              value={activeJob?.id || ""}
+              onChange={(e) => setActiveJobId(e.target.value)}
+              className="appearance-none rounded-xl border border-slate-800 bg-slate-900/80 px-3.5 py-2 pr-9 text-xs text-slate-200 hover:border-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition-colors cursor-pointer"
+            >
+              {jobDescriptions.map((jd) => (
+                <option key={jd.id} value={jd.id}>
+                  {jd.title} ({jd.company})
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+          </div>
+
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setRefreshCount((c) => c + 1)}
+            className="h-8 w-8 p-0 text-slate-400 hover:text-white"
+            title="Refresh Sessions"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </Button>
         </div>
       </div>
+
+      {/* Error Alert */}
+      {errorMessage && (
+        <Alert variant="destructive">
+          <div className="flex items-center justify-between w-full">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setErrorMessage(null)}
+              className="text-[11px] h-6 px-2 text-rose-300 hover:text-white"
+            >
+              Dismiss
+            </Button>
+          </div>
+        </Alert>
+      )}
+
+      {/* Main Setup Card */}
+      {activeJob && (
+        <InterviewSetupCard
+          activeJob={activeJob}
+          resumeAnalyses={resumeAnalyses}
+          onStartSession={handleStartSession}
+          isStarting={isStarting}
+        />
+      )}
+
+      {/* Past Sessions List */}
+      <InterviewSessionsList
+        sessions={pastSessions}
+        onSelectSession={handleSelectPastSession}
+        activeSessionId={activeSession?.id}
+      />
     </div>
   );
 }
