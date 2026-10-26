@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import Link from "next/link";
 import {
   CheckCircle2,
   AlertTriangle,
@@ -15,6 +16,7 @@ import {
   ShieldAlert,
   Send,
   RotateCcw,
+  BookOpen,
 } from "lucide-react";
 
 interface PracticeQuestionModalProps {
@@ -543,6 +545,23 @@ function PracticeQuestionContent({
 
               <div className="prose prose-invert max-w-none text-xs text-slate-300 leading-relaxed bg-slate-950/60 p-4 rounded-xl border border-slate-800 whitespace-pre-wrap font-sans">
                 {question.solution_explanation}
+              </div>
+
+              {/* Source-Grounded Knowledge Base Connection */}
+              <div className="flex items-center justify-between p-3.5 rounded-xl bg-indigo-950/30 border border-indigo-800/40 text-xs">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="h-4 w-4 text-indigo-400 shrink-0" />
+                  <span className="text-slate-300">
+                    Dive into authoritative benchmarks for this topic in our Curated Knowledge Base.
+                  </span>
+                </div>
+                <Link
+                  href="/knowledge"
+                  className="text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1 shrink-0 ml-2"
+                >
+                  <span>Explore Sources</span>
+                  <span>&rarr;</span>
+                </Link>
               </div>
             </div>
 

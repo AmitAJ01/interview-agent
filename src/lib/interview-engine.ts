@@ -139,7 +139,8 @@ export async function processNextTurn(
   previousTurns: InterviewTurnRecord[],
   candidateAnswer: string,
   jd: JobDescription,
-  resumeEvidence?: string
+  resumeEvidence?: string,
+  knowledgeContext?: string
 ): Promise<AgentTurnResponse> {
   const currentTurnNumber = previousTurns.length + 1; // Current candidate turn
   const totalTurns = session.interview_plan.total_turns;
@@ -184,7 +185,7 @@ INTERVIEWER PERSONALITY & CONVERSATIONAL GUIDELINES:
 JOB REQUIREMENTS:
 ${jd.raw_text.slice(0, 4000)}
 
-${resumeEvidence ? `CANDIDATE RESUME HIGHLIGHTS:\n${resumeEvidence.slice(0, 1500)}` : ""}
+${resumeEvidence ? `CANDIDATE RESUME HIGHLIGHTS:\n${resumeEvidence.slice(0, 1500)}` : ""}${knowledgeContext ? `\n${knowledgeContext}\n` : ""}
 
 INTERVIEW TRANSCRIPT SO FAR:
 ${transcriptHistory}

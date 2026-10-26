@@ -12,6 +12,7 @@ import {
   FileText,
   Code2,
   BotMessageSquare,
+  BookOpen,
   Terminal,
   Settings,
   LogOut,
@@ -55,6 +56,12 @@ export function AppSidebar({ className, onNavigate }: SidebarProps) {
       href: "/interviews",
       icon: BotMessageSquare,
       badge: "Live Agent",
+    },
+    {
+      title: "Knowledge Base",
+      href: "/knowledge",
+      icon: BookOpen,
+      badge: "RAG",
     },
     {
       title: "Coding Sandbox",

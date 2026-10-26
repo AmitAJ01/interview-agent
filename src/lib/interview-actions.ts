@@ -18,6 +18,7 @@ import {
   generateOpeningQuestion,
   processNextTurn,
 } from "@/lib/interview-engine";
+import { retrieveRelevantPassages } from "@/lib/rag/retriever";
 import { synthesizeFinalReport } from "@/lib/interview-evaluator";
 import { INITIAL_MOCK_JDS } from "@/lib/mock-data";
 import { createInterviewSessionSchema, submitTurnSchema } from "@/lib/validation";
@@ -420,7 +421,30 @@ export async function submitInterviewTurnAction(
       updated_at: new Date().toISOString(),
     };
 
-    const agentResp = await processNextTurn(session, updatedTurns, input.candidate_answer, demoJD);
+    let knowledgeContext = "";
+    try {
+      const retrieval = await retrieveRelevantPassages({
+        query: input.candidate_answer.slice(0, 300),
+        top_k: 2,
+        threshold: 0.40,
+      });
+      if (retrieval.passages.length > 0) {
+        knowledgeContext = `\nAUTHORITATIVE TECHNICAL BENCHMARK (Curated Standards):\n${retrieval.passages
+          .map((p) => `- [${p.source_title}] (${p.heading_path || p.publisher}): "${p.content.slice(0, 250)}..."`)
+          .join("\n")}\nGround your technical accuracy assessment and follow-up probe in these authoritative standards.\n`;
+      }
+    } catch {
+      // Non-blocking
+    }
+
+    const agentResp = await processNextTurn(
+      session,
+      updatedTurns,
+      input.candidate_answer,
+      demoJD,
+      undefined,
+      knowledgeContext
+    );
 
     const agentTurn: InterviewTurnRecord = {
       id: `demo-turn-${expectedCandidateTurnNumber + 1}`,
@@ -549,12 +573,30 @@ export async function submitInterviewTurnAction(
     job_company: jd?.company,
   };
 
+  let knowledgeContext = "";
+  try {
+    const retrieval = await retrieveRelevantPassages({
+      query: input.candidate_answer.slice(0, 300),
+      top_k: 2,
+      threshold: 0.40,
+    });
+    if (retrieval.passages.length > 0) {
+      knowledgeContext = `\nAUTHORITATIVE TECHNICAL BENCHMARK (Curated Standards):\n${retrieval.passages
+        .map((p) => `- [${p.source_title}] (${p.heading_path || p.publisher}): "${p.content.slice(0, 250)}..."`)
+        .join("\n")}\nGround your technical accuracy assessment and follow-up probe in these authoritative standards.\n`;
+    }
+  } catch {
+    // Non-blocking
+  }
+
   // Generate Agent Response
   const agentResponse = await processNextTurn(
     currentSessionRecord,
     turnsWithCandidate,
     input.candidate_answer,
-    jd
+    jd,
+    undefined,
+    knowledgeContext
   );
 
   const agentFullContent = `${agentResponse.acknowledgment}\n\n${agentResponse.follow_up_or_next_question}`;
