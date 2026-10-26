@@ -43,6 +43,15 @@ export interface Database {
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "profiles_id_fkey";
+            columns: ["id"];
+            isOneToOne: true;
+            referencedRelation: "users";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       job_descriptions: {
         Row: {
@@ -56,7 +65,7 @@ export interface Database {
           parsed_skills: Json | null;
           requirements: Json | null;
           seniority_level: string | null;
-          status: 'active' | 'archived';
+          status: "active" | "archived";
           created_at: string;
           updated_at: string;
         };
@@ -71,7 +80,7 @@ export interface Database {
           parsed_skills?: Json | null;
           requirements?: Json | null;
           seniority_level?: string | null;
-          status?: 'active' | 'archived';
+          status?: "active" | "archived";
           created_at?: string;
           updated_at?: string;
         };
@@ -86,10 +95,19 @@ export interface Database {
           parsed_skills?: Json | null;
           requirements?: Json | null;
           seniority_level?: string | null;
-          status?: 'active' | 'archived';
+          status?: "active" | "archived";
           created_at?: string;
           updated_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "job_descriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       resumes: {
         Row: {
@@ -119,6 +137,15 @@ export interface Database {
           parsed_text?: string | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "resumes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       resume_analyses: {
         Row: {
@@ -157,13 +184,22 @@ export interface Database {
           generated_questions?: Json | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "resume_analyses_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       practice_questions: {
         Row: {
           id: string;
           job_id: string | null;
-          category: 'dsa' | 'core_cs' | 'sql' | 'role_specific';
-          difficulty: 'easy' | 'medium' | 'hard';
+          category: "dsa" | "core_cs" | "sql" | "role_specific";
+          difficulty: "easy" | "medium" | "hard";
           title: string;
           prompt: string;
           test_cases: Json | null;
@@ -174,8 +210,8 @@ export interface Database {
         Insert: {
           id?: string;
           job_id?: string | null;
-          category: 'dsa' | 'core_cs' | 'sql' | 'role_specific';
-          difficulty: 'easy' | 'medium' | 'hard';
+          category: "dsa" | "core_cs" | "sql" | "role_specific";
+          difficulty: "easy" | "medium" | "hard";
           title: string;
           prompt: string;
           test_cases?: Json | null;
@@ -186,8 +222,8 @@ export interface Database {
         Update: {
           id?: string;
           job_id?: string | null;
-          category?: 'dsa' | 'core_cs' | 'sql' | 'role_specific';
-          difficulty?: 'easy' | 'medium' | 'hard';
+          category?: "dsa" | "core_cs" | "sql" | "role_specific";
+          difficulty?: "easy" | "medium" | "hard";
           title?: string;
           prompt?: string;
           test_cases?: Json | null;
@@ -195,6 +231,15 @@ export interface Database {
           hints?: Json | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "practice_questions_job_id_fkey";
+            columns: ["job_id"];
+            isOneToOne: false;
+            referencedRelation: "job_descriptions";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       practice_attempts: {
         Row: {
@@ -202,7 +247,7 @@ export interface Database {
           user_id: string;
           question_id: string;
           code_or_answer: string;
-          status: 'passed' | 'failed' | 'partially_passed' | 'submitted';
+          status: "passed" | "failed" | "partially_passed" | "submitted";
           ai_feedback: Json | null;
           score: number;
           created_at: string;
@@ -212,7 +257,7 @@ export interface Database {
           user_id: string;
           question_id: string;
           code_or_answer: string;
-          status: 'passed' | 'failed' | 'partially_passed' | 'submitted';
+          status: "passed" | "failed" | "partially_passed" | "submitted";
           ai_feedback?: Json | null;
           score?: number;
           created_at?: string;
@@ -222,19 +267,28 @@ export interface Database {
           user_id?: string;
           question_id?: string;
           code_or_answer?: string;
-          status?: 'passed' | 'failed' | 'partially_passed' | 'submitted';
+          status?: "passed" | "failed" | "partially_passed" | "submitted";
           ai_feedback?: Json | null;
           score?: number;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "practice_attempts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       interview_sessions: {
         Row: {
           id: string;
           user_id: string;
           job_id: string;
-          stage: 'planned' | 'in_progress' | 'completed' | 'cancelled';
-          interview_type: 'behavioral' | 'technical' | 'system_design' | 'mixed';
+          stage: "planned" | "in_progress" | "completed" | "cancelled";
+          interview_type: "behavioral" | "technical" | "system_design" | "mixed";
           target_duration_mins: number;
           actual_duration_secs: number;
           interview_plan: Json | null;
@@ -245,8 +299,8 @@ export interface Database {
           id?: string;
           user_id: string;
           job_id: string;
-          stage?: 'planned' | 'in_progress' | 'completed' | 'cancelled';
-          interview_type?: 'behavioral' | 'technical' | 'system_design' | 'mixed';
+          stage?: "planned" | "in_progress" | "completed" | "cancelled";
+          interview_type?: "behavioral" | "technical" | "system_design" | "mixed";
           target_duration_mins?: number;
           actual_duration_secs?: number;
           interview_plan?: Json | null;
@@ -257,21 +311,30 @@ export interface Database {
           id?: string;
           user_id?: string;
           job_id?: string;
-          stage?: 'planned' | 'in_progress' | 'completed' | 'cancelled';
-          interview_type?: 'behavioral' | 'technical' | 'system_design' | 'mixed';
+          stage?: "planned" | "in_progress" | "completed" | "cancelled";
+          interview_type?: "behavioral" | "technical" | "system_design" | "mixed";
           target_duration_mins?: number;
           actual_duration_secs?: number;
           interview_plan?: Json | null;
           created_at?: string;
           completed_at?: string | null;
         };
+        Relationships: [
+          {
+            foreignKeyName: "interview_sessions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       interview_turns: {
         Row: {
           id: string;
           session_id: string;
           turn_number: number;
-          speaker: 'agent' | 'candidate';
+          speaker: "agent" | "candidate";
           content: string;
           turn_evaluation: Json | null;
           created_at: string;
@@ -280,7 +343,7 @@ export interface Database {
           id?: string;
           session_id: string;
           turn_number: number;
-          speaker: 'agent' | 'candidate';
+          speaker: "agent" | "candidate";
           content: string;
           turn_evaluation?: Json | null;
           created_at?: string;
@@ -289,11 +352,20 @@ export interface Database {
           id?: string;
           session_id?: string;
           turn_number?: number;
-          speaker?: 'agent' | 'candidate';
+          speaker?: "agent" | "candidate";
           content?: string;
           turn_evaluation?: Json | null;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "interview_turns_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "interview_sessions";
+            referencedColumns: ["id"];
+          }
+        ];
       };
       interview_reports: {
         Row: {
@@ -326,17 +398,38 @@ export interface Database {
           executive_summary?: string;
           created_at?: string;
         };
+        Relationships: [
+          {
+            foreignKeyName: "interview_reports_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: true;
+            referencedRelation: "interview_sessions";
+            referencedColumns: ["id"];
+          }
+        ];
       };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      [_ in never]: never;
+    };
+    Enums: {
+      [_ in never]: never;
+    };
+    CompositeTypes: {
+      [_ in never]: never;
     };
   };
 }
 
-export type Profile = Database['public']['Tables']['profiles']['Row'];
-export type JobDescription = Database['public']['Tables']['job_descriptions']['Row'];
-export type Resume = Database['public']['Tables']['resumes']['Row'];
-export type ResumeAnalysis = Database['public']['Tables']['resume_analyses']['Row'];
-export type PracticeQuestion = Database['public']['Tables']['practice_questions']['Row'];
-export type PracticeAttempt = Database['public']['Tables']['practice_attempts']['Row'];
-export type InterviewSession = Database['public']['Tables']['interview_sessions']['Row'];
-export type InterviewTurn = Database['public']['Tables']['interview_turns']['Row'];
-export type InterviewReport = Database['public']['Tables']['interview_reports']['Row'];
+export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+export type JobDescription = Database["public"]["Tables"]["job_descriptions"]["Row"];
+export type Resume = Database["public"]["Tables"]["resumes"]["Row"];
+export type ResumeAnalysis = Database["public"]["Tables"]["resume_analyses"]["Row"];
+export type PracticeQuestion = Database["public"]["Tables"]["practice_questions"]["Row"];
+export type PracticeAttempt = Database["public"]["Tables"]["practice_attempts"]["Row"];
+export type InterviewSession = Database["public"]["Tables"]["interview_sessions"]["Row"];
+export type InterviewTurn = Database["public"]["Tables"]["interview_turns"]["Row"];
+export type InterviewReport = Database["public"]["Tables"]["interview_reports"]["Row"];

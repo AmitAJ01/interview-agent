@@ -60,25 +60,31 @@ export function AppHeader() {
                     Switch JD Workspace
                   </div>
                   <div className="mt-1 space-y-1 max-h-56 overflow-y-auto">
-                    {jobDescriptions.map((job) => (
-                      <button
-                        key={job.id}
-                        onClick={() => {
-                          setActiveJobId(job.id);
-                          setWorkspaceMenuOpen(false);
-                        }}
-                        className={`w-full flex flex-col text-left px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
-                          activeJob?.id === job.id
-                            ? "bg-indigo-600/20 text-indigo-200 border border-indigo-500/30 font-medium"
-                            : "text-slate-300 hover:bg-slate-800"
-                        }`}
-                      >
-                        <span className="font-medium text-white truncate">{job.title}</span>
-                        <span className="text-[10px] text-slate-400">
-                          {job.company} • {job.seniority_level}
-                        </span>
-                      </button>
-                    ))}
+                    {jobDescriptions.length === 0 ? (
+                      <div className="px-2.5 py-3 text-xs text-slate-400 text-center">
+                        No workspaces saved yet
+                      </div>
+                    ) : (
+                      jobDescriptions.map((job) => (
+                        <button
+                          key={job.id}
+                          onClick={() => {
+                            setActiveJobId(job.id);
+                            setWorkspaceMenuOpen(false);
+                          }}
+                          className={`w-full flex flex-col text-left px-2.5 py-2 rounded-lg text-xs transition-colors cursor-pointer ${
+                            activeJob?.id === job.id
+                              ? "bg-indigo-600/20 text-indigo-200 border border-indigo-500/30 font-medium"
+                              : "text-slate-300 hover:bg-slate-800"
+                          }`}
+                        >
+                          <span className="font-medium text-white truncate">{job.title}</span>
+                          <span className="text-[10px] text-slate-400">
+                            {job.company} • {job.seniority_level}
+                          </span>
+                        </button>
+                      ))
+                    )}
                   </div>
 
                   <div className="mt-2 pt-2 border-t border-slate-800">

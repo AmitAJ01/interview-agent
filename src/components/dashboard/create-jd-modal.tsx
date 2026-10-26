@@ -5,75 +5,115 @@ import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useWorkspace } from "./workspace-context";
-import { Sparkles } from "lucide-react";
+import { SeniorityLevel } from "@/types/role-profile";
+import { Sparkles, AlertCircle } from "lucide-react";
 
 export function CreateJDModal() {
-  const { isCreateModalOpen, setIsCreateModalOpen, addJobDescription } = useWorkspace();
+  const { isCreateModalOpen, setIsCreateModalOpen, createJob } = useWorkspace();
+
   const [title, setTitle] = React.useState("");
   const [company, setCompany] = React.useState("");
   const [location, setLocation] = React.useState("Remote");
-  const [seniority, setSeniority] = React.useState("Senior");
+  const [seniority, setSeniority] = React.useState<SeniorityLevel>("Senior");
   const [rawText, setRawText] = React.useState("");
-  const [isSubmitting, setIsSubmitting] = React.useState(false);
-  const [error, setError] = React.useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+  const [formError, setFormError] = React.useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = React.useState(false);
+
+  const resetForm = () => {
+    setTitle("");
+    setCompany("");
+    setLocation("Remote");
+    setSeniority("Senior");
+    setRawText("");
+    setFieldErrors({});
+    setFormError(null);
+    setIsSubmitting(false);
+  };
+
+  const handleClose = () => {
+    if (!isSubmitting) {
+      resetForm();
+      setIsCreateModalOpen(false);
+    }
+  };
+
+  const validateClient = (): boolean => {
+    const errors: Record<string, string> = {};
+
+    if (!title.trim()) {
+      errors.title = "Job title is required.";
+    } else if (title.trim().length < 2) {
+      errors.title = "Job title must be at least 2 characters.";
+    }
+
+    if (!company.trim()) {
+      errors.company = "Company name is required.";
+    }
+
+    if (!rawText.trim()) {
+      errors.raw_text = "Job description text is required.";
+    } else if (rawText.trim().length < 20) {
+      errors.raw_text = "Job description must be at least 20 characters.";
+    }
+
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() || !company.trim() || !rawText.trim()) {
-      setError("Please fill in Job Title, Company, and Job Description content.");
+    setFormError(null);
+
+    if (!validateClient()) {
       return;
     }
 
     setIsSubmitting(true);
-    setError("");
 
-    // Quick regex skill extraction for instant UI feedback
-    const commonSkills = [
-      "React", "TypeScript", "JavaScript", "Python", "Go", "Java", "C++", "Rust",
-      "PostgreSQL", "SQL", "Redis", "Kafka", "AWS", "Docker", "Kubernetes", "GraphQL",
-      "System Design", "Distributed Systems", "Algorithms", "Next.js", "Node.js"
-    ];
-    const detectedSkills = commonSkills.filter(skill => 
-      rawText.toLowerCase().includes(skill.toLowerCase())
-    );
+    try {
+      const res = await createJob({
+        title: title.trim(),
+        company: company.trim(),
+        location: location.trim() || "Remote",
+        employment_type: "Full-time",
+        seniority_level: seniority,
+        raw_text: rawText.trim(),
+      });
 
-    addJobDescription({
-      user_id: "current-user",
-      title: title.trim(),
-      company: company.trim(),
-      location: location.trim(),
-      employment_type: "Full-time",
-      seniority_level: seniority,
-      status: "active",
-      raw_text: rawText.trim(),
-      parsed_skills: detectedSkills.length > 0 ? detectedSkills : ["Software Engineering", "Full-Stack"],
-      requirements: [
-        "Strong engineering fundamentals and technical problem solving",
-        "Experience collaborating with cross-functional product teams",
-      ],
-    });
-
-    setIsSubmitting(false);
-    setIsCreateModalOpen(false);
-
-    // Reset form
-    setTitle("");
-    setCompany("");
-    setRawText("");
+      if (res.success) {
+        resetForm();
+      } else {
+        if (res.fieldErrors) {
+          setFieldErrors(res.fieldErrors);
+        }
+        setFormError(res.error || "Failed to create workspace. Please verify your inputs.");
+        setIsSubmitting(false);
+      }
+    } catch (err: unknown) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred. Please try again."
+      );
+      setIsSubmitting(false);
+    }
   };
 
   return (
     <Modal
       isOpen={isCreateModalOpen}
-      onClose={() => setIsCreateModalOpen(false)}
+      onClose={handleClose}
       title="Create Job Description Workspace"
-      description="Paste a target job posting to tailor your resume analysis, technical practice, and mock interviews."
+      description="Paste a target job posting. InterviewOS will isolate this role and derive tailored preparation topics."
       className="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="rounded-lg bg-rose-500/10 p-3 text-xs text-rose-400 border border-rose-500/20">
-            {error}
+        {formError && (
+          <div className="flex items-center gap-2 rounded-xl bg-rose-500/10 p-3 text-xs text-rose-300 border border-rose-500/20">
+            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>{formError}</span>
           </div>
         )}
 
@@ -82,15 +122,29 @@ export function CreateJDModal() {
             label="Job Title"
             placeholder="e.g. Senior Backend Engineer"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (fieldErrors.title) {
+                setFieldErrors((prev) => ({ ...prev, title: "" }));
+              }
+            }}
+            error={fieldErrors.title}
             required
+            disabled={isSubmitting}
           />
           <Input
             label="Company"
             placeholder="e.g. Stripe, OpenAI, Google"
             value={company}
-            onChange={(e) => setCompany(e.target.value)}
+            onChange={(e) => {
+              setCompany(e.target.value);
+              if (fieldErrors.company) {
+                setFieldErrors((prev) => ({ ...prev, company: "" }));
+              }
+            }}
+            error={fieldErrors.company}
             required
+            disabled={isSubmitting}
           />
         </div>
 
@@ -101,8 +155,9 @@ export function CreateJDModal() {
             </label>
             <select
               value={seniority}
-              onChange={(e) => setSeniority(e.target.value)}
-              className="flex h-10 w-full rounded-lg border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-sm text-slate-100 shadow-inner focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              onChange={(e) => setSeniority(e.target.value as SeniorityLevel)}
+              disabled={isSubmitting}
+              className="flex h-10 w-full rounded-lg border border-slate-700/80 bg-slate-900/90 px-3.5 py-2 text-sm text-slate-100 shadow-inner focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50"
             >
               <option value="Junior">Junior (0-2 years)</option>
               <option value="Mid-Level">Mid-Level (2-5 years)</option>
@@ -113,43 +168,63 @@ export function CreateJDModal() {
           </div>
 
           <Input
-            label="Location"
+            label="Location (Optional)"
             placeholder="e.g. Remote / San Francisco, CA"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
+            disabled={isSubmitting}
           />
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300">
-              Raw Job Description Text
+              Full Job Description
             </label>
             <span className="text-[10px] text-slate-400 flex items-center gap-1">
               <Sparkles className="h-3 w-3 text-indigo-400" />
-              AI auto-extracts requirements & skills
+              Automated Skill & Topic Extraction
             </span>
           </div>
           <textarea
             rows={6}
             value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
+            onChange={(e) => {
+              setRawText(e.target.value);
+              if (fieldErrors.raw_text) {
+                setFieldErrors((prev) => ({ ...prev, raw_text: "" }));
+              }
+            }}
             placeholder="Paste the complete job description, duties, qualifications, and tech stack here..."
-            className="w-full rounded-lg border border-slate-700/80 bg-slate-900/90 p-3 text-sm text-slate-100 placeholder:text-slate-500 shadow-inner focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none font-mono text-xs"
+            disabled={isSubmitting}
+            className={`w-full rounded-lg border bg-slate-900/90 p-3 text-xs font-mono text-slate-100 placeholder:text-slate-500 shadow-inner focus:outline-none focus:ring-2 resize-none disabled:opacity-50 ${
+              fieldErrors.raw_text
+                ? "border-rose-500/80 focus:border-rose-500 focus:ring-rose-500/20"
+                : "border-slate-700/80 focus:border-indigo-500 focus:ring-indigo-500/20"
+            }`}
             required
           />
+          {fieldErrors.raw_text && (
+            <p className="text-xs font-medium text-rose-400">{fieldErrors.raw_text}</p>
+          )}
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
           <Button
             type="button"
             variant="ghost"
-            onClick={() => setIsCreateModalOpen(false)}
+            onClick={handleClose}
+            disabled={isSubmitting}
           >
             Cancel
           </Button>
-          <Button type="submit" isLoading={isSubmitting} variant="glow">
-            Create Workspace
+          <Button
+            type="submit"
+            isLoading={isSubmitting}
+            disabled={isSubmitting}
+            variant="glow"
+          >
+            {isSubmitting ? "Saving..." : "Create Workspace"}
           </Button>
         </div>
       </form>

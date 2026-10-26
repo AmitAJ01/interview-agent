@@ -118,7 +118,12 @@ export function AppSidebar({ className, onNavigate }: SidebarProps) {
             </div>
           </div>
         ) : (
-          <div className="text-xs text-slate-400 italic">No JD selected</div>
+          <button
+            onClick={() => setIsCreateModalOpen(true)}
+            className="text-xs text-indigo-400 hover:text-indigo-300 font-medium py-1 block text-left cursor-pointer"
+          >
+            + Add Target JD Workspace
+          </button>
         )}
       </div>
 

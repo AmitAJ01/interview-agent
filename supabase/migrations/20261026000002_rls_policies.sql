@@ -17,17 +17,20 @@ ALTER TABLE public.interview_reports ENABLE ROW LEVEL SECURITY;
 -- ==============================================================================
 -- 2. Profiles Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
 CREATE POLICY "Users can view their own profile"
     ON public.profiles
     FOR SELECT
     USING (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
 CREATE POLICY "Users can update their own profile"
     ON public.profiles
     FOR UPDATE
     USING (auth.uid() = id)
     WITH CHECK (auth.uid() = id);
 
+DROP POLICY IF EXISTS "Users can insert their own profile" ON public.profiles;
 CREATE POLICY "Users can insert their own profile"
     ON public.profiles
     FOR INSERT
@@ -36,22 +39,26 @@ CREATE POLICY "Users can insert their own profile"
 -- ==============================================================================
 -- 3. Job Descriptions Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view their own job descriptions" ON public.job_descriptions;
 CREATE POLICY "Users can view their own job descriptions"
     ON public.job_descriptions
     FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own job descriptions" ON public.job_descriptions;
 CREATE POLICY "Users can insert their own job descriptions"
     ON public.job_descriptions
     FOR INSERT
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update their own job descriptions" ON public.job_descriptions;
 CREATE POLICY "Users can update their own job descriptions"
     ON public.job_descriptions
     FOR UPDATE
     USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete their own job descriptions" ON public.job_descriptions;
 CREATE POLICY "Users can delete their own job descriptions"
     ON public.job_descriptions
     FOR DELETE
@@ -60,16 +67,19 @@ CREATE POLICY "Users can delete their own job descriptions"
 -- ==============================================================================
 -- 4. Resumes Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view their own resumes" ON public.resumes;
 CREATE POLICY "Users can view their own resumes"
     ON public.resumes
     FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own resumes" ON public.resumes;
 CREATE POLICY "Users can insert their own resumes"
     ON public.resumes
     FOR INSERT
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete their own resumes" ON public.resumes;
 CREATE POLICY "Users can delete their own resumes"
     ON public.resumes
     FOR DELETE
@@ -78,16 +88,19 @@ CREATE POLICY "Users can delete their own resumes"
 -- ==============================================================================
 -- 5. Resume Analyses Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view their own resume analyses" ON public.resume_analyses;
 CREATE POLICY "Users can view their own resume analyses"
     ON public.resume_analyses
     FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own resume analyses" ON public.resume_analyses;
 CREATE POLICY "Users can insert their own resume analyses"
     ON public.resume_analyses
     FOR INSERT
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can delete their own resume analyses" ON public.resume_analyses;
 CREATE POLICY "Users can delete their own resume analyses"
     ON public.resume_analyses
     FOR DELETE
@@ -95,8 +108,8 @@ CREATE POLICY "Users can delete their own resume analyses"
 
 -- ==============================================================================
 -- 6. Practice Questions Policies
--- (Shared practice pool or user JD-linked questions)
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can read practice questions" ON public.practice_questions;
 CREATE POLICY "Users can read practice questions"
     ON public.practice_questions
     FOR SELECT
@@ -112,11 +125,13 @@ CREATE POLICY "Users can read practice questions"
 -- ==============================================================================
 -- 7. Practice Attempts Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view their own practice attempts" ON public.practice_attempts;
 CREATE POLICY "Users can view their own practice attempts"
     ON public.practice_attempts
     FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can insert their own practice attempts" ON public.practice_attempts;
 CREATE POLICY "Users can insert their own practice attempts"
     ON public.practice_attempts
     FOR INSERT
@@ -125,16 +140,19 @@ CREATE POLICY "Users can insert their own practice attempts"
 -- ==============================================================================
 -- 8. Interview Sessions Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view their own interview sessions" ON public.interview_sessions;
 CREATE POLICY "Users can view their own interview sessions"
     ON public.interview_sessions
     FOR SELECT
     USING (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can create their own interview sessions" ON public.interview_sessions;
 CREATE POLICY "Users can create their own interview sessions"
     ON public.interview_sessions
     FOR INSERT
     WITH CHECK (auth.uid() = user_id);
 
+DROP POLICY IF EXISTS "Users can update their own interview sessions" ON public.interview_sessions;
 CREATE POLICY "Users can update their own interview sessions"
     ON public.interview_sessions
     FOR UPDATE
@@ -144,6 +162,7 @@ CREATE POLICY "Users can update their own interview sessions"
 -- ==============================================================================
 -- 9. Interview Turns Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view turns of their own sessions" ON public.interview_turns;
 CREATE POLICY "Users can view turns of their own sessions"
     ON public.interview_turns
     FOR SELECT
@@ -155,6 +174,7 @@ CREATE POLICY "Users can view turns of their own sessions"
         )
     );
 
+DROP POLICY IF EXISTS "Users can insert turns into their own sessions" ON public.interview_turns;
 CREATE POLICY "Users can insert turns into their own sessions"
     ON public.interview_turns
     FOR INSERT
@@ -169,6 +189,7 @@ CREATE POLICY "Users can insert turns into their own sessions"
 -- ==============================================================================
 -- 10. Interview Reports Policies
 -- ==============================================================================
+DROP POLICY IF EXISTS "Users can view reports of their own sessions" ON public.interview_reports;
 CREATE POLICY "Users can view reports of their own sessions"
     ON public.interview_reports
     FOR SELECT
@@ -180,6 +201,7 @@ CREATE POLICY "Users can view reports of their own sessions"
         )
     );
 
+DROP POLICY IF EXISTS "Users can insert reports for their own sessions" ON public.interview_reports;
 CREATE POLICY "Users can insert reports for their own sessions"
     ON public.interview_reports
     FOR INSERT

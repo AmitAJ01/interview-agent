@@ -3,6 +3,8 @@ import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { AppHeader } from "@/components/dashboard/app-header";
 import { WorkspaceProvider } from "@/components/dashboard/workspace-context";
 import { CreateJDModal } from "@/components/dashboard/create-jd-modal";
+import { EditJDModal } from "@/components/dashboard/edit-jd-modal";
+import { DeleteJDModal } from "@/components/dashboard/delete-jd-modal";
 
 export default function DashboardLayout({
   children,
@@ -27,8 +29,10 @@ export default function DashboardLayout({
           </main>
         </div>
 
-        {/* Global Create JD Modal */}
+        {/* Global Workspace Modals */}
         <CreateJDModal />
+        <EditJDModal />
+        <DeleteJDModal />
       </div>
     </WorkspaceProvider>
   );
