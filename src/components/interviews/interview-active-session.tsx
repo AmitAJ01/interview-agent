@@ -5,6 +5,7 @@ import { InterviewSessionRecord, SubmitTurnInput } from "@/types/interview";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Modal } from "@/components/ui/modal";
+import { useVoiceInterviewer } from "@/hooks/use-voice-interviewer";
 import {
   BotMessageSquare,
   User,
@@ -13,6 +14,13 @@ import {
   Clock,
   AlertTriangle,
   StopCircle,
+  Volume2,
+  VolumeX,
+  Mic,
+  MicOff,
+  RotateCcw,
+  Square,
+  Radio,
 } from "lucide-react";
 
 interface InterviewActiveSessionProps {
@@ -34,6 +42,22 @@ export function InterviewActiveSession({
   const [isAbandoning, setIsAbandoning] = React.useState(false);
   const transcriptEndRef = React.useRef<HTMLDivElement | null>(null);
 
+  const {
+    isRecognitionSupported,
+    isVoiceMode,
+    setIsVoiceMode,
+    isSpeaking,
+    isListening,
+    speechError,
+    clearSpeechError,
+    speak,
+    stopSpeaking,
+    startListening,
+    stopListening,
+  } = useVoiceInterviewer();
+
+  const lastSpokenTurnId = React.useRef<string | null>(null);
+
   // Timer effect
   React.useEffect(() => {
     const timer = setInterval(() => {
@@ -46,6 +70,42 @@ export function InterviewActiveSession({
   React.useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [session.turns, isProcessingTurn]);
+
+  // Voice Delivery: Automatically speak new agent questions if Voice Mode is active
+  React.useEffect(() => {
+    if (!isVoiceMode) return;
+
+    const turnsList = session.turns || [];
+    const latestTurn = turnsList[turnsList.length - 1];
+
+    if (
+      latestTurn &&
+      latestTurn.speaker === "agent" &&
+      latestTurn.id !== lastSpokenTurnId.current
+    ) {
+      lastSpokenTurnId.current = latestTurn.id;
+      speak(latestTurn.content);
+    }
+  }, [session.turns, isVoiceMode, speak]);
+
+  const handleRepeatQuestion = React.useCallback(() => {
+    const turnsList = session.turns || [];
+    const latestAgentTurn = [...turnsList].reverse().find((t) => t.speaker === "agent");
+    if (latestAgentTurn) {
+      speak(latestAgentTurn.content);
+    }
+  }, [session.turns, speak]);
+
+  const handleToggleRecording = () => {
+    if (isListening) {
+      stopListening();
+    } else {
+      const base = candidateText.trim();
+      startListening((spokenChunk) => {
+        setCandidateText(base ? `${base} ${spokenChunk}` : spokenChunk);
+      });
+    }
+  };
 
   const turns = session.turns || [];
   const currentCandidateTurnNumber = turns.length + 1;
@@ -60,6 +120,9 @@ export function InterviewActiveSession({
 
   const handleSubmit = async () => {
     if (!candidateText.trim() || isProcessingTurn) return;
+
+    stopSpeaking();
+    stopListening();
 
     const answer = candidateText;
     setCandidateText("");
@@ -79,6 +142,8 @@ export function InterviewActiveSession({
   };
 
   const handleConfirmAbandon = async () => {
+    stopSpeaking();
+    stopListening();
     setIsAbandoning(true);
     try {
       await onAbandonSession(session.id);
@@ -112,7 +177,69 @@ export function InterviewActiveSession({
         </div>
 
         {/* Live Metrics: Elapsed Timer & Controls */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+          {/* Speaking Indicator & Stop Button */}
+          {isSpeaking && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-indigo-950/40 border border-indigo-500/30 text-indigo-300 text-xs animate-pulse">
+              <Radio className="h-3 w-3 text-indigo-400 animate-spin" />
+              <span className="hidden sm:inline">Speaking...</span>
+              <button
+                type="button"
+                onClick={stopSpeaking}
+                className="ml-1 text-[10px] text-slate-400 hover:text-white bg-slate-800/80 px-1.5 py-0.5 rounded flex items-center gap-0.5"
+                title="Stop Speaking"
+              >
+                <Square className="h-2.5 w-2.5 inline" /> Stop
+              </button>
+            </div>
+          )}
+
+          {/* Repeat Question Button */}
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={handleRepeatQuestion}
+            disabled={isProcessingTurn}
+            className="text-xs text-slate-300 hover:text-white hover:bg-slate-800/60 h-8 px-2.5"
+            title="Repeat interviewer question"
+          >
+            <RotateCcw className="h-3.5 w-3.5 mr-1 text-indigo-400" />
+            <span className="hidden sm:inline">Repeat Question</span>
+          </Button>
+
+          {/* Voice Mode Toggle */}
+          <Button
+            size="sm"
+            variant={isVoiceMode ? "secondary" : "ghost"}
+            onClick={() => {
+              if (isSpeaking) stopSpeaking();
+              setIsVoiceMode(!isVoiceMode);
+            }}
+            className={`text-xs h-8 px-2.5 ${
+              isVoiceMode
+                ? "bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 hover:bg-indigo-600/30"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+            title={
+              isVoiceMode
+                ? "Voice Mode is ON. Click to switch to text-only mode."
+                : "Voice Mode is OFF. Click to enable spoken interviewer questions."
+            }
+          >
+            {isVoiceMode ? (
+              <>
+                <Volume2 className="h-3.5 w-3.5 mr-1 text-indigo-400" />
+                <span className="hidden md:inline">Voice Mode</span>
+              </>
+            ) : (
+              <>
+                <VolumeX className="h-3.5 w-3.5 mr-1 text-slate-500" />
+                <span className="hidden md:inline">Text Mode</span>
+              </>
+            )}
+          </Button>
+
+          {/* Elapsed Timer */}
           <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono text-slate-300">
             <Clock className="h-3.5 w-3.5 text-indigo-400" />
             <span>{formatTimer(elapsedSeconds)}</span>
@@ -193,6 +320,23 @@ export function InterviewActiveSession({
 
       {/* Answer Submission Input Bar */}
       <div className="p-4 bg-slate-950 border-t border-slate-800 space-y-2 shrink-0">
+        {/* Speech Error Notice */}
+        {speechError && (
+          <div className="flex items-center justify-between p-2 px-3 rounded-xl bg-amber-950/40 border border-amber-500/30 text-xs text-amber-200 animate-in fade-in duration-200">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+              <span>{speechError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={clearSpeechError}
+              className="text-[11px] text-amber-400 hover:text-white underline ml-3 shrink-0"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         <div className="relative">
           <textarea
             rows={3}
@@ -200,14 +344,57 @@ export function InterviewActiveSession({
             onChange={(e) => setCandidateText(e.target.value)}
             onKeyDown={handleKeyDown}
             disabled={isProcessingTurn}
-            placeholder="Type your response here... (Press Ctrl + Enter to submit)"
-            className="w-full rounded-xl border border-slate-800 bg-slate-900/80 p-3.5 pr-28 text-xs text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 resize-none leading-relaxed"
+            placeholder={
+              isListening
+                ? "Listening... Speak your answer. (You can edit the transcript before submitting)"
+                : "Type your response or click 'Speak Answer' to dictate... (Press Ctrl + Enter to submit)"
+            }
+            className={`w-full rounded-xl border bg-slate-900/80 p-3.5 pr-44 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-1 resize-none leading-relaxed transition-colors ${
+              isListening
+                ? "border-rose-500/50 focus:border-rose-500 focus:ring-rose-500/30 bg-rose-950/10"
+                : "border-slate-800 focus:border-indigo-500 focus:ring-indigo-500"
+            }`}
           />
 
           <div className="absolute right-3 bottom-3 flex items-center gap-2">
-            <span className="text-[10px] text-slate-500 hidden sm:inline">
+            {/* Candidate Voice Input Trigger (Explicit candidate click required - NEVER auto-records) */}
+            {isRecognitionSupported && (
+              <Button
+                type="button"
+                size="sm"
+                variant={isListening ? "destructive" : "secondary"}
+                onClick={handleToggleRecording}
+                disabled={isProcessingTurn}
+                className={`h-8 px-2.5 text-xs font-medium transition-all ${
+                  isListening
+                    ? "bg-rose-600 text-white hover:bg-rose-700 animate-pulse"
+                    : "bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white border border-slate-700"
+                }`}
+                title={
+                  isListening
+                    ? "Stop recording. (Transcript remains in textarea for review)"
+                    : "Speak your answer using browser speech recognition"
+                }
+              >
+                {isListening ? (
+                  <>
+                    <MicOff className="h-3.5 w-3.5 mr-1" />
+                    <span>Stop Recording</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="h-3.5 w-3.5 mr-1 text-indigo-400" />
+                    <span className="hidden sm:inline">Speak</span>
+                  </>
+                )}
+              </Button>
+            )}
+
+            <span className="text-[10px] text-slate-500 hidden md:inline">
               Ctrl + Enter
             </span>
+
+            {/* Explicit Submission Button (NEVER auto-submits on speech end) */}
             <Button
               size="sm"
               variant="glow"
@@ -229,7 +416,14 @@ export function InterviewActiveSession({
 
         <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
           <span>
-            Be specific with trade-offs, architecture choices, and failure modes.
+            {isListening ? (
+              <span className="text-rose-400 font-medium flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping inline-block" />
+                Transcribing your speech in real-time. Edit any words before submitting.
+              </span>
+            ) : (
+              "Be specific with trade-offs, architecture choices, and failure modes."
+            )}
           </span>
           <span>{candidateText.trim().split(/\s+/).filter(Boolean).length} words</span>
         </div>
