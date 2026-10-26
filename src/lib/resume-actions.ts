@@ -275,6 +275,13 @@ export async function uploadAndAnalyzeResumeAction(
 
   if (resumeInsertError || !resumeRecord) {
     console.error("Resume record insert error:", resumeInsertError);
+    // Compensation cleanup: remove uploaded storage file
+    try {
+      const admin = createAdminClient();
+      await admin.storage.from("resumes").remove([storagePath]);
+    } catch (cleanupErr) {
+      console.warn("Failed to remove orphaned storage file:", cleanupErr);
+    }
     return {
       success: false,
       error: `Failed to register resume metadata: ${resumeInsertError?.message || "Unknown error"}`,
@@ -282,10 +289,27 @@ export async function uploadAndAnalyzeResumeAction(
   }
 
   // Run AI analysis (Gemini or deterministic local fallback)
-  const analysisReport: ResumeAnalysisReport = await compareResumeWithJD(
-    parseResult.text,
-    targetJD
-  );
+  let analysisReport: ResumeAnalysisReport;
+  try {
+    analysisReport = await compareResumeWithJD(
+      parseResult.text,
+      targetJD
+    );
+  } catch (aiErr: unknown) {
+    console.error("Resume comparison error:", aiErr);
+    // Compensation cleanup: remove resume row and storage file
+    try {
+      await supabase.from("resumes").delete().eq("id", resumeRecord.id).eq("user_id", user.id);
+      const admin = createAdminClient();
+      await admin.storage.from("resumes").remove([storagePath]);
+    } catch (cleanupErr) {
+      console.warn("Compensation cleanup failed after analysis exception:", cleanupErr);
+    }
+    return {
+      success: false,
+      error: "Failed to analyze resume against job description.",
+    };
+  }
 
   // Insert record into public.resume_analyses
   const { data: analysisRecord, error: analysisInsertError } = await supabase
@@ -305,6 +329,14 @@ export async function uploadAndAnalyzeResumeAction(
 
   if (analysisInsertError || !analysisRecord) {
     console.error("Resume analysis insert error:", analysisInsertError);
+    // Compensation cleanup: remove resume row and storage file
+    try {
+      await supabase.from("resumes").delete().eq("id", resumeRecord.id).eq("user_id", user.id);
+      const admin = createAdminClient();
+      await admin.storage.from("resumes").remove([storagePath]);
+    } catch (cleanupErr) {
+      console.warn("Compensation cleanup failed after analysis insert error:", cleanupErr);
+    }
     return {
       success: false,
       error: `Failed to save analysis report: ${analysisInsertError?.message || "Unknown error"}`,
@@ -498,6 +530,41 @@ export async function deleteResumeAnalysisAction(
 
   if (delErr) {
     return { success: false, error: delErr.message };
+  }
+
+  // Check if any other analysis still references this resume_id
+  if (analysis.resume_id) {
+    try {
+      const { count } = await supabase
+        .from("resume_analyses")
+        .select("id", { count: "exact", head: true })
+        .eq("resume_id", analysis.resume_id);
+
+      if (count === 0) {
+        // Fetch resume storage path before deleting
+        const { data: resumeRow } = await supabase
+          .from("resumes")
+          .select("id, storage_path")
+          .eq("id", analysis.resume_id)
+          .eq("user_id", user.id)
+          .single();
+
+        if (resumeRow) {
+          await supabase
+            .from("resumes")
+            .delete()
+            .eq("id", resumeRow.id)
+            .eq("user_id", user.id);
+
+          if (resumeRow.storage_path) {
+            const admin = createAdminClient();
+            await admin.storage.from("resumes").remove([resumeRow.storage_path]);
+          }
+        }
+      }
+    } catch (cleanupErr) {
+      console.warn("Non-critical error cleaning up unreferenced resume record:", cleanupErr);
+    }
   }
 
   revalidatePath("/resumes");

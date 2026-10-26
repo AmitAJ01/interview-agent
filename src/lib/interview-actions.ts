@@ -20,6 +20,7 @@ import {
 } from "@/lib/interview-engine";
 import { synthesizeFinalReport } from "@/lib/interview-evaluator";
 import { INITIAL_MOCK_JDS } from "@/lib/mock-data";
+import { createInterviewSessionSchema, submitTurnSchema } from "@/lib/validation";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -34,8 +35,17 @@ const DEMO_SESSIONS_COOKIE = "interviewos_demo_interviews";
  * Creates and initializes a new stateful AI mock interview session.
  */
 export async function createInterviewSessionAction(
-  input: CreateInterviewSessionInput
+  rawInput: CreateInterviewSessionInput
 ): Promise<ActionResult<InterviewSessionRecord>> {
+  const parsed = createInterviewSessionSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Invalid interview session parameters.",
+    };
+  }
+  const input = parsed.data;
+
   const cookieStore = await cookies();
   const isDemoSession = cookieStore.get("interviewos_demo_user")?.value === "true";
 
@@ -170,6 +180,8 @@ export async function createInterviewSessionAction(
 
   if (turnErr || !turnRow) {
     console.error("Failed to insert opening turn:", turnErr);
+    await supabase.from("interview_sessions").delete().eq("id", sessionRow.id).eq("user_id", user.id);
+    return { success: false, error: "Failed to initialize interview opening turn." };
   }
 
   const initialTurn: InterviewTurnRecord = {
@@ -351,8 +363,17 @@ export async function getInterviewSessionAction(
  * Idempotently handles duplicate submissions.
  */
 export async function submitInterviewTurnAction(
-  input: SubmitTurnInput
+  rawInput: SubmitTurnInput
 ): Promise<ActionResult<InterviewSessionRecord>> {
+  const parsed = submitTurnSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || "Invalid turn submission.",
+    };
+  }
+  const input = parsed.data;
+
   const cookieStore = await cookies();
   const isDemoSession = cookieStore.get("interviewos_demo_user")?.value === "true";
 
@@ -539,7 +560,7 @@ export async function submitInterviewTurnAction(
   const agentFullContent = `${agentResponse.acknowledgment}\n\n${agentResponse.follow_up_or_next_question}`;
 
   // Insert Agent Turn
-  const { data: agentTurnRow } = await supabase
+  const { data: agentTurnRow, error: agentTurnErr } = await supabase
     .from("interview_turns")
     .insert({
       session_id: input.session_id,
@@ -550,6 +571,10 @@ export async function submitInterviewTurnAction(
     })
     .select()
     .single();
+
+  if (agentTurnErr) {
+    console.error("Error persisting agent turn:", agentTurnErr);
+  }
 
   const allTurns: InterviewTurnRecord[] = [
     ...turnsWithCandidate,
@@ -571,7 +596,7 @@ export async function submitInterviewTurnAction(
     finalReport = await synthesizeFinalReport(currentSessionRecord, allTurns, jd);
 
     // Save report in interview_reports
-    await supabase.from("interview_reports").insert({
+    const { error: reportInsertErr } = await supabase.from("interview_reports").insert({
       session_id: input.session_id,
       overall_score: finalReport.overall_score,
       category_scores: finalReport.category_scores as unknown as Json,
@@ -580,6 +605,10 @@ export async function submitInterviewTurnAction(
       executive_summary: finalReport.executive_summary,
     });
 
+    if (reportInsertErr) {
+      console.error("Failed to persist interview report:", reportInsertErr);
+    }
+
     // Update session stage
     await supabase
       .from("interview_sessions")
@@ -587,7 +616,8 @@ export async function submitInterviewTurnAction(
         stage: "completed",
         completed_at: new Date().toISOString(),
       })
-      .eq("id", input.session_id);
+      .eq("id", input.session_id)
+      .eq("user_id", user.id);
   }
 
   revalidatePath("/interviews");

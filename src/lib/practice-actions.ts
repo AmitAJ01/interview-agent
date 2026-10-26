@@ -23,6 +23,7 @@ import { DETERMINISTIC_QUESTION_BANK } from "@/lib/practice-bank";
 import { generatePracticeQuestion } from "@/lib/practice-generator";
 import { evaluatePracticeAttempt } from "@/lib/practice-scoring";
 import { INITIAL_MOCK_JDS } from "@/lib/mock-data";
+import { submitAttemptSchema, generateQuestionSchema } from "@/lib/validation";
 
 export interface ActionResult<T = unknown> {
   success: boolean;
@@ -33,6 +34,60 @@ export interface ActionResult<T = unknown> {
 
 const DEMO_ATTEMPTS_COOKIE = "interviewos_demo_attempts";
 const DEMO_CUSTOM_QUESTIONS_COOKIE = "interviewos_demo_questions";
+
+interface StoredHintData {
+  hints?: string[];
+  _type?: QuestionType;
+  _mcq_options?: PracticeQuestion["mcq_options"];
+  _correct_answer?: string;
+}
+
+interface StoredTestCaseData {
+  test_cases?: TestCase[];
+  _constraints?: string[];
+  _examples?: PracticeQuestion["examples"];
+  _starter_code?: Record<string, string>;
+}
+
+function mapDbQuestionRowToPracticeQuestion(row: {
+  id: string;
+  job_id: string | null;
+  category: QuestionCategory;
+  difficulty: QuestionDifficulty;
+  title: string;
+  prompt: string;
+  test_cases: unknown;
+  hints: unknown;
+  solution_explanation?: string | null;
+  created_at: string;
+}): PracticeQuestion {
+  const hintData = (row.hints as unknown as StoredHintData) || {};
+  const testCaseData = (row.test_cases as unknown as StoredTestCaseData) || {};
+
+  return {
+    id: row.id,
+    job_id: row.job_id,
+    category: row.category,
+    difficulty: row.difficulty,
+    question_type: hintData._type || "coding",
+    title: row.title,
+    prompt: row.prompt,
+    constraints: testCaseData._constraints || [],
+    examples: testCaseData._examples || [],
+    starter_code: testCaseData._starter_code,
+    test_cases: Array.isArray(row.test_cases)
+      ? (row.test_cases as unknown as TestCase[])
+      : testCaseData.test_cases || [],
+    mcq_options: hintData._mcq_options,
+    correct_answer: hintData._correct_answer,
+    hints: Array.isArray(row.hints) ? (row.hints as unknown as string[]) : hintData.hints || [],
+    solution_explanation: row.solution_explanation || "",
+    tags: [row.category, row.difficulty],
+    created_at: row.created_at,
+    is_ai_generated: Boolean(row.job_id),
+    source_label: row.job_id ? "AI Calibrated for Job Workspace" : "Universal Practice Problem",
+  };
+}
 
 /**
  * Loads practice questions available for a target JD workspace,
@@ -124,49 +179,8 @@ export async function getPracticeQuestionsAction(
     .eq("user_id", user.id)
     .order("created_at", { ascending: false });
 
-  interface StoredHintData {
-    hints?: string[];
-    _type?: QuestionType;
-    _mcq_options?: PracticeQuestion["mcq_options"];
-    _correct_answer?: string;
-  }
-
-  interface StoredTestCaseData {
-    test_cases?: TestCase[];
-    _constraints?: string[];
-    _examples?: PracticeQuestion["examples"];
-    _starter_code?: Record<string, string>;
-  }
-
   // Map db rows to typed PracticeQuestion
-  const mappedDbQuestions: PracticeQuestion[] = (dbQuestions || []).map((row) => {
-    const hintData = (row.hints as unknown as StoredHintData) || {};
-    const testCaseData = (row.test_cases as unknown as StoredTestCaseData) || {};
-
-    return {
-      id: row.id,
-      job_id: row.job_id,
-      category: row.category,
-      difficulty: row.difficulty,
-      question_type: hintData._type || "coding",
-      title: row.title,
-      prompt: row.prompt,
-      constraints: testCaseData._constraints || [],
-      examples: testCaseData._examples || [],
-      starter_code: testCaseData._starter_code,
-      test_cases: Array.isArray(row.test_cases)
-        ? (row.test_cases as unknown as TestCase[])
-        : testCaseData.test_cases || [],
-      mcq_options: hintData._mcq_options,
-      correct_answer: hintData._correct_answer,
-      hints: Array.isArray(row.hints) ? (row.hints as unknown as string[]) : hintData.hints || [],
-      solution_explanation: row.solution_explanation || "",
-      tags: [row.category, row.difficulty],
-      created_at: row.created_at,
-      is_ai_generated: Boolean(row.job_id),
-      source_label: row.job_id ? "AI Calibrated for Job Workspace" : "Universal Practice Problem",
-    };
-  });
+  const mappedDbQuestions: PracticeQuestion[] = (dbQuestions || []).map(mapDbQuestionRowToPracticeQuestion);
 
   // Merge with deterministic question bank
   let combined = [...mappedDbQuestions, ...DETERMINISTIC_QUESTION_BANK];
@@ -203,8 +217,14 @@ export async function getPracticeQuestionsAction(
  * Generates and saves a new JD-calibrated technical question.
  */
 export async function generateQuestionForJobAction(
-  input: GenerateQuestionInput
+  rawInput: GenerateQuestionInput
 ): Promise<ActionResult<PracticeQuestion>> {
+  const parsed = generateQuestionSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error.issues[0]?.message || "Invalid input parameters." };
+  }
+  const input = parsed.data;
+
   const cookieStore = await cookies();
   const isDemoSession = cookieStore.get("interviewos_demo_user")?.value === "true";
 
@@ -314,30 +334,69 @@ export async function generateQuestionForJobAction(
  */
 export async function submitPracticeAttemptAction(
   input: SubmitAttemptInput,
-  question: PracticeQuestion
+  question?: PracticeQuestion
 ): Promise<ActionResult<PracticeAttemptRecord>> {
+  const parseResult = submitAttemptSchema.safeParse(input);
+  if (!parseResult.success) {
+    return {
+      success: false,
+      error: parseResult.error.issues[0]?.message || "Invalid attempt input.",
+    };
+  }
+  const validatedInput = parseResult.data;
+
   const cookieStore = await cookies();
   const isDemoSession = cookieStore.get("interviewos_demo_user")?.value === "true";
 
-  // Evaluate
-  const evalResult = evaluatePracticeAttempt(question, input);
+  // Resolve canonical question authoritatively
+  let canonicalQuestion: PracticeQuestion | undefined;
+
+  // 1. Check deterministic bank
+  const bankMatch = DETERMINISTIC_QUESTION_BANK.find(
+    (q) => q.id === validatedInput.question_id || (question && q.id === question.id)
+  );
+  if (bankMatch) {
+    canonicalQuestion = {
+      ...bankMatch,
+      job_id: question?.job_id || bankMatch.job_id,
+    };
+  }
 
   // Demo Mode
   if (isDemoSession || !isSupabaseConfigured()) {
+    if (!canonicalQuestion) {
+      const customQuestions = getDemoQuestionsFromCookie(
+        cookieStore.get(DEMO_CUSTOM_QUESTIONS_COOKIE)?.value
+      );
+      canonicalQuestion =
+        customQuestions.find((q) => q.id === validatedInput.question_id) || question;
+    }
+
+    if (!canonicalQuestion) {
+      return { success: false, error: "Question not found for attempt evaluation." };
+    }
+
+    const evalResult = evaluatePracticeAttempt(canonicalQuestion, validatedInput);
+
     const newAttempt: PracticeAttemptRecord = {
       id: `demo-att-${Date.now()}`,
       user_id: "demo-user-id",
-      question_id: question.id,
-      code_or_answer: input.code_or_answer,
+      question_id: canonicalQuestion.id,
+      code_or_answer: validatedInput.code_or_answer,
       status: evalResult.status,
       score: evalResult.score,
       ai_feedback: evalResult.feedback,
       created_at: new Date().toISOString(),
-      question,
+      question: canonicalQuestion,
     };
 
-    const existingAttempts = getDemoAttemptsFromCookie(cookieStore.get(DEMO_ATTEMPTS_COOKIE)?.value);
-    const updated = [newAttempt, ...existingAttempts.filter((a) => a.question_id !== question.id)].slice(0, 30);
+    const existingAttempts = getDemoAttemptsFromCookie(
+      cookieStore.get(DEMO_ATTEMPTS_COOKIE)?.value
+    );
+    const updated = [
+      newAttempt,
+      ...existingAttempts.filter((a) => a.question_id !== canonicalQuestion!.id),
+    ].slice(0, 30);
     cookieStore.set(DEMO_ATTEMPTS_COOKIE, JSON.stringify(updated), {
       path: "/",
       maxAge: 60 * 60 * 24 * 7,
@@ -365,43 +424,121 @@ export async function submitPracticeAttemptAction(
     return { success: false, error: "Unauthorized. Please sign in to submit attempts." };
   }
 
-  // Ensure question exists in DB
-  let resolvedQuestionId = question.id;
-  if (question.id.startsWith("bank-")) {
-    try {
-      const admin = createAdminClient();
-      const { data: dbQ } = await admin
-        .from("practice_questions")
-        .insert({
-          job_id: question.job_id,
-          category: question.category,
-          difficulty: question.difficulty,
-          title: question.title,
-          prompt: question.prompt,
-          test_cases: {
-            test_cases: question.test_cases,
-            _constraints: question.constraints,
-            _examples: question.examples,
-            _starter_code: question.starter_code,
-          } as unknown as Json,
-          solution_explanation: question.solution_explanation,
-          hints: {
-            hints: question.hints,
-            _type: question.question_type,
-            _mcq_options: question.mcq_options,
-            _correct_answer: question.correct_answer,
-          } as unknown as Json,
-        })
+  let resolvedQuestionId = validatedInput.question_id;
+
+  if (canonicalQuestion && canonicalQuestion.id.startsWith("bank-")) {
+    let targetJobId = canonicalQuestion.job_id;
+    if (targetJobId) {
+      const { data: userJob } = await supabase
+        .from("job_descriptions")
         .select("id")
+        .eq("id", targetJobId)
+        .eq("user_id", user.id)
+        .single();
+      if (!userJob) {
+        return { success: false, error: "Unauthorized job description for question bank sync." };
+      }
+    } else {
+      const { data: recentJob } = await supabase
+        .from("job_descriptions")
+        .select("id")
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .single();
+      if (recentJob) {
+        targetJobId = recentJob.id;
+      } else {
+        return {
+          success: false,
+          error: "Please create a Job Description workspace before saving practice attempts.",
+        };
+      }
+    }
+
+    // Check if bank question was already synced to practice_questions for this job
+    const { data: existingQ } = await supabase
+      .from("practice_questions")
+      .select("id")
+      .eq("job_id", targetJobId)
+      .eq("title", canonicalQuestion.title)
+      .limit(1)
+      .single();
+
+    if (existingQ?.id) {
+      resolvedQuestionId = existingQ.id;
+    } else {
+      try {
+        const admin = createAdminClient();
+        const { data: dbQ, error: syncError } = await admin
+          .from("practice_questions")
+          .insert({
+            job_id: targetJobId,
+            category: canonicalQuestion.category,
+            difficulty: canonicalQuestion.difficulty,
+            title: canonicalQuestion.title,
+            prompt: canonicalQuestion.prompt,
+            test_cases: {
+              test_cases: canonicalQuestion.test_cases,
+              _constraints: canonicalQuestion.constraints,
+              _examples: canonicalQuestion.examples,
+              _starter_code: canonicalQuestion.starter_code,
+            } as unknown as Json,
+            solution_explanation: canonicalQuestion.solution_explanation,
+            hints: {
+              hints: canonicalQuestion.hints,
+              _type: canonicalQuestion.question_type,
+              _mcq_options: canonicalQuestion.mcq_options,
+              _correct_answer: canonicalQuestion.correct_answer,
+            } as unknown as Json,
+          })
+          .select("id")
+          .single();
+
+        if (syncError || !dbQ) {
+          console.error("Could not sync bank question before attempt:", syncError);
+          return { success: false, error: "Failed to prepare question for attempt submission." };
+        }
+        resolvedQuestionId = dbQ.id;
+      } catch (e) {
+        console.warn("Could not sync bank question before attempt:", e);
+        return { success: false, error: "Failed to sync question to database." };
+      }
+    }
+  } else {
+    // Look up question in DB
+    const { data: dbQ, error: dbQErr } = await supabase
+      .from("practice_questions")
+      .select("*")
+      .eq("id", validatedInput.question_id)
+      .single();
+
+    if (dbQErr || !dbQ) {
+      return { success: false, error: "Question not found." };
+    }
+
+    // Verify parent JD ownership
+    if (dbQ.job_id) {
+      const { data: userJob } = await supabase
+        .from("job_descriptions")
+        .select("id")
+        .eq("id", dbQ.job_id)
+        .eq("user_id", user.id)
         .single();
 
-      if (dbQ?.id) {
-        resolvedQuestionId = dbQ.id;
+      if (!userJob) {
+        return {
+          success: false,
+          error: "Unauthorized. You do not own the workspace associated with this question.",
+        };
       }
-    } catch (e) {
-      console.warn("Could not sync bank question before attempt:", e);
     }
+
+    canonicalQuestion = mapDbQuestionRowToPracticeQuestion(dbQ);
   }
+
+  // Authoritatively evaluate against canonical question
+  const evalResult = evaluatePracticeAttempt(canonicalQuestion, validatedInput);
 
   // Insert attempt
   const { data: attemptRow, error: attemptError } = await supabase
@@ -409,7 +546,7 @@ export async function submitPracticeAttemptAction(
     .insert({
       user_id: user.id,
       question_id: resolvedQuestionId,
-      code_or_answer: input.code_or_answer,
+      code_or_answer: validatedInput.code_or_answer,
       status: evalResult.status,
       score: evalResult.score,
       ai_feedback: evalResult.feedback as unknown as Json,
@@ -439,7 +576,7 @@ export async function submitPracticeAttemptAction(
       score: attemptRow.score,
       ai_feedback: evalResult.feedback,
       created_at: attemptRow.created_at,
-      question,
+      question: canonicalQuestion,
     },
     isDemo: false,
   };

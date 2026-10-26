@@ -13,6 +13,7 @@ export async function updateSession(request: NextRequest) {
                           path.startsWith("/resumes") || 
                           path.startsWith("/practice") || 
                           path.startsWith("/interviews") || 
+                          path.startsWith("/code-editor") || 
                           path.startsWith("/settings");
 
   const isAuthPath = path.startsWith("/login") || 

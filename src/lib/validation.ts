@@ -69,3 +69,38 @@ export const profileUpdateSchema = z.object({
 });
 
 export type ProfileUpdateInput = z.infer<typeof profileUpdateSchema>;
+
+export const submitAttemptSchema = z.object({
+  question_id: z.string().min(1, "Question ID is required"),
+  code_or_answer: z
+    .string()
+    .trim()
+    .min(1, "Answer cannot be empty")
+    .max(20000, "Answer cannot exceed 20,000 characters"),
+  self_rating: z.enum(["passed", "partially_passed", "failed"]).optional(),
+});
+
+export const generateQuestionSchema = z.object({
+  job_id: z.string().min(1, "Job ID is required"),
+  category: z.enum(["dsa", "core_cs", "sql", "role_specific"]),
+  difficulty: z.enum(["easy", "medium", "hard"]),
+  question_type: z.enum(["coding", "conceptual", "mcq"]).optional(),
+});
+
+export const createInterviewSessionSchema = z.object({
+  job_id: z.string().min(1, "Job Workspace ID is required"),
+  interview_type: z.enum(["mixed", "technical", "system_design", "behavioral"]),
+  target_duration_mins: z.union([z.literal(15), z.literal(25), z.literal(45)]),
+  difficulty: z.enum(["easy", "medium", "hard"]),
+  resume_analysis_id: z.string().optional(),
+});
+
+export const submitTurnSchema = z.object({
+  session_id: z.string().min(1, "Session ID is required"),
+  turn_number: z.number().int().positive("Turn number must be positive"),
+  candidate_answer: z
+    .string()
+    .trim()
+    .min(1, "Answer cannot be empty")
+    .max(10000, "Answer cannot exceed 10,000 characters"),
+});
