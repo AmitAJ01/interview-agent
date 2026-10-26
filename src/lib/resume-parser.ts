@@ -1,77 +1,86 @@
-export const MAX_RESUME_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+export {
+  MAX_RESUME_FILE_SIZE,
+  ALLOWED_RESUME_EXTENSIONS,
+  ALLOWED_RESUME_MIME_TYPES,
+  type ValidationResult,
+  validateResumeMetadata,
+} from "./resume-validation";
 
-export const ALLOWED_RESUME_EXTENSIONS = [".pdf", ".docx"] as const;
+let isWorkerConfigured = false;
 
-export const ALLOWED_RESUME_MIME_TYPES = [
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/octet-stream", // Some browsers report docx as octet-stream
-] as const;
+interface PDFParseInstance {
+  getText: () => Promise<{ text?: string }>;
+  destroy?: () => Promise<void>;
+}
 
-export interface ValidationResult {
-  isValid: boolean;
-  error?: string;
+interface PDFParseConstructor {
+  new (options: { data: Buffer | Uint8Array }): PDFParseInstance;
+  setWorker?: (workerSrc?: string) => string;
 }
 
 /**
- * Validates file size, file extension, and MIME type.
+ * Configures the PDF.js worker using supported official APIs.
+ * Ensures resolution succeeds across development, production, and test environments.
  */
-export function validateResumeMetadata(
-  fileName: string,
-  fileSize: number,
-  mimeType?: string
-): ValidationResult {
-  if (!fileName || typeof fileName !== "string") {
-    return { isValid: false, error: "File name is required." };
-  }
+async function ensurePdfWorker(PDFParseClass: PDFParseConstructor): Promise<void> {
+  if (isWorkerConfigured) return;
 
-  const lowerName = fileName.toLowerCase();
-  const hasValidExt = ALLOWED_RESUME_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
-  if (!hasValidExt) {
-    return {
-      isValid: false,
-      error: "Unsupported file format. Please upload a PDF (.pdf) or Word document (.docx).",
-    };
-  }
+  try {
+    const { createRequire } = await import("node:module");
+    const { pathToFileURL } = await import("node:url");
+    const req = createRequire(import.meta.url);
+    const workerPath = req.resolve("pdfjs-dist/build/pdf.worker.mjs");
+    const workerUrl = pathToFileURL(workerPath).href;
 
-  if (fileSize <= 0) {
-    return { isValid: false, error: "The selected file is empty." };
-  }
+    if (typeof PDFParseClass.setWorker === "function") {
+      PDFParseClass.setWorker(workerUrl);
+    }
 
-  if (fileSize > MAX_RESUME_FILE_SIZE) {
-    return {
-      isValid: false,
-      error: `File size exceeds the 5 MB limit (current: ${(fileSize / (1024 * 1024)).toFixed(1)} MB).`,
-    };
-  }
+    try {
+      // @ts-expect-error Worker module is an untyped mjs asset in pdfjs-dist
+      const workerModule = await import("pdfjs-dist/build/pdf.worker.mjs");
+      if (workerModule?.WorkerMessageHandler) {
+        // @ts-expect-error Global worker configuration
+        globalThis.pdfjsWorker = { WorkerMessageHandler: workerModule.WorkerMessageHandler };
+      }
+    } catch {
+      // In case direct import is constrained, PDFParseClass.setWorker is already configured
+    }
 
-  if (mimeType && mimeType !== "application/octet-stream") {
-    const isAllowedMime = (ALLOWED_RESUME_MIME_TYPES as readonly string[]).includes(mimeType);
-    if (!isAllowedMime) {
-      return {
-        isValid: false,
-        error: "Invalid file type. Please upload a PDF or Word document.",
-      };
+    isWorkerConfigured = true;
+  } catch {
+    try {
+      if (typeof PDFParseClass.setWorker === "function") {
+        PDFParseClass.setWorker("pdfjs-dist/build/pdf.worker.mjs");
+      }
+      isWorkerConfigured = true;
+    } catch {
+      // Allow parse to proceed with default
     }
   }
-
-  return { isValid: true };
 }
 
 /**
  * Parses PDF buffer into raw text using pdf-parse with fallback compatibility.
+ * Runs exclusively in server Node.js runtime.
  */
 async function parsePdfBuffer(buffer: Buffer): Promise<string> {
+  if (typeof process === "undefined" || !process.versions?.node) {
+    throw new Error("PDF parsing requires the Node.js server runtime.");
+  }
+
   const pdfModule = (await import("pdf-parse")) as unknown as {
-    PDFParse?: new (options: { data: Buffer }) => {
-      getText: () => Promise<{ text?: string }>;
-      destroy?: () => Promise<void>;
-    };
-    default?: (buffer: Buffer) => Promise<{ text?: string }>;
+    PDFParse?: PDFParseConstructor;
+    default?: PDFParseConstructor | ((b: Buffer) => Promise<{ text?: string }>);
   };
-  
-  if (typeof pdfModule.PDFParse === "function") {
-    const parser = new pdfModule.PDFParse({ data: buffer });
+
+  const PDFParseClass =
+    pdfModule.PDFParse ||
+    (typeof pdfModule.default === "function" ? (pdfModule.default as PDFParseConstructor) : undefined);
+
+  if (PDFParseClass && typeof PDFParseClass === "function") {
+    await ensurePdfWorker(PDFParseClass);
+    const parser = new PDFParseClass({ data: buffer });
     try {
       const res = await parser.getText();
       return res?.text || "";
@@ -80,12 +89,9 @@ async function parsePdfBuffer(buffer: Buffer): Promise<string> {
         await parser.destroy();
       }
     }
-  } else if (typeof pdfModule === "function") {
-    const fn = pdfModule as unknown as (b: Buffer) => Promise<{ text?: string }>;
-    const data = await fn(buffer);
-    return data.text || "";
   } else if (typeof pdfModule.default === "function") {
-    const data = await pdfModule.default(buffer);
+    const fn = pdfModule.default as unknown as (b: Buffer) => Promise<{ text?: string }>;
+    const data = await fn(buffer);
     return data.text || "";
   }
 
@@ -162,11 +168,27 @@ export async function extractTextFromResume(
       text: sanitized,
     };
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Parsing failure";
+    const errorName = err && typeof err === "object" && "name" in err ? String(err.name) : "";
+    const errorMessage = err instanceof Error ? err.message : String(err);
+
+    let friendlyError =
+      "Could not extract text from the document. Please ensure it is a valid, unencrypted PDF or DOCX file.";
+
+    if (errorName === "PasswordException" || /password/i.test(errorMessage)) {
+      friendlyError =
+        "This document is password-protected. Please upload an unencrypted version of your resume.";
+    } else if (
+      errorName === "InvalidPDFException" ||
+      errorName === "FormatError" ||
+      /invalid pdf|corrupt|damaged|malformed/i.test(errorMessage)
+    ) {
+      friendlyError = "The uploaded file is damaged or corrupted. Please check the file and try again.";
+    }
+
     return {
       success: false,
       text: "",
-      error: `Could not parse document: ${message}. Please check if the file is password-protected or corrupted.`,
+      error: friendlyError,
     };
   }
 }

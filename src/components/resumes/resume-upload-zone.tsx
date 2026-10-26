@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { JobDescription } from "@/types/database";
-import { validateResumeMetadata } from "@/lib/resume-parser";
+import { validateResumeMetadata } from "@/lib/resume-validation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Alert } from "@/components/ui/alert";
